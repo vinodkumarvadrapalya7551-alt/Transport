@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import '../config/api_config.dart';
 import '../l10n/app_strings.dart';
@@ -29,6 +32,11 @@ class AppState extends ChangeNotifier {
   bool get hasMapLocation => hasGpsLocation || hasManualLocation;
   bool locating = false;
   String? locationNotice;
+  double? headingDegrees;
+  bool navigationActive = false;
+  StreamSubscription<Position>? _positionSubscription;
+  bool _refreshingLocationData = false;
+  bool _disposed = false;
 
   // Data
   List<TransitStop> stops = [];
@@ -92,6 +100,7 @@ class AppState extends ChangeNotifier {
       userLocation = initialLocation.position!;
       hasGpsLocation = true;
       hasManualLocation = false;
+      headingDegrees = initialLocation.headingDegrees;
       locationNotice =
           'GPS: ${userLocation.latitude.toStringAsFixed(4)}, ${userLocation.longitude.toStringAsFixed(4)}';
     } else {
@@ -99,6 +108,7 @@ class AppState extends ChangeNotifier {
     }
 
     await refreshAllData();
+    if (hasGpsLocation) _startLocationTracking();
     loadingInit = false;
     notifyListeners();
   }
@@ -171,9 +181,11 @@ class AppState extends ChangeNotifier {
       userLocation = res.position!;
       hasGpsLocation = true;
       hasManualLocation = false;
+      headingDegrees = res.headingDegrees;
       locationNotice =
           'GPS: ${userLocation.latitude.toStringAsFixed(4)}, ${userLocation.longitude.toStringAsFixed(4)}';
       await refreshAllData();
+      _startLocationTracking();
       return true;
     } else {
       locationNotice = res.error ?? tr('locationFailed');
@@ -182,10 +194,74 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  void _startLocationTracking() {
+    _positionSubscription?.cancel();
+    _positionSubscription = _location.positionStream.listen(
+      (position) {
+        final previous = userLocation;
+        userLocation = LatLng(position.latitude, position.longitude);
+        hasGpsLocation = true;
+        hasManualLocation = false;
+        if (position.heading.isFinite && position.heading >= 0) {
+          headingDegrees = position.heading;
+        }
+        locationNotice =
+            'GPS: ${userLocation.latitude.toStringAsFixed(5)}, ${userLocation.longitude.toStringAsFixed(5)}';
+        if (!_disposed) notifyListeners();
+        final movedMeters = Distance().as(LengthUnit.Meter, previous, userLocation);
+        if (movedMeters >= 300) _refreshLocationData();
+      },
+      onError: (Object error) {
+        locationNotice = 'Live location paused: $error';
+        if (!_disposed) notifyListeners();
+      },
+    );
+  }
+
+  Future<void> _refreshLocationData() async {
+    if (_refreshingLocationData || _disposed) return;
+    _refreshingLocationData = true;
+    final location = userLocation;
+    try {
+      final results = await Future.wait([
+        api.fetchStops(lat: location.latitude, lng: location.longitude),
+        api.fetchNearbyFacilities(
+          lat: location.latitude,
+          lng: location.longitude,
+          type: nearbyFilter,
+        ),
+      ]);
+      if (_disposed) return;
+      stops = results[0] as List<TransitStop>;
+      facilities = results[1] as List<TransportFacility>;
+      notifyListeners();
+    } catch (_) {
+      // Keep the last nearby results visible while the network is unavailable.
+    } finally {
+      _refreshingLocationData = false;
+    }
+  }
+
+  Future<void> startNavigation() async {
+    if (!hasGpsLocation && !await locateWithGps()) return;
+    navigationActive = true;
+    selectedNavIndex = 0;
+    notifyListeners();
+  }
+
+  void stopNavigation() {
+    navigationActive = false;
+    notifyListeners();
+  }
+
   void setManualLocation(TransitStop stop) {
+    _positionSubscription?.cancel();
+    _positionSubscription = null;
     userLocation = stop.point;
     hasGpsLocation = false;
     hasManualLocation = true;
+    headingDegrees = null;
+    navigationActive = false;
     locationNotice = stop.name.inLang(language);
     notifyListeners();
     refreshFacilities();
@@ -197,6 +273,7 @@ class AppState extends ChangeNotifier {
   }
 
   void showLineOnMap(TransitRoute route) {
+    navigationActive = false;
     highlightedLine = route;
     selectedJourney = null;
     directionsTarget = null;
@@ -205,6 +282,7 @@ class AppState extends ChangeNotifier {
   }
 
   void showDirectionsToFacility(TransportFacility facility) {
+    navigationActive = false;
     directionsTarget = facility;
     highlightedLine = null;
     selectedJourney = null;
@@ -213,6 +291,7 @@ class AppState extends ChangeNotifier {
   }
 
   void clearMapOverlays() {
+    navigationActive = false;
     highlightedLine = null;
     selectedJourney = null;
     directionsTarget = null;
@@ -220,10 +299,18 @@ class AppState extends ChangeNotifier {
   }
 
   void selectJourneyOnMap(JourneyOption option) {
+    navigationActive = false;
     selectedJourney = option;
     highlightedLine = null;
     directionsTarget = null;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _positionSubscription?.cancel();
+    super.dispose();
   }
 
   void setFromStop(TransitStop? stop) {

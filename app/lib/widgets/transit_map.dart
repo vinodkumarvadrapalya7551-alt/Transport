@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -17,6 +19,8 @@ class TransitMap extends StatefulWidget {
   final String language;
   final bool showFacilities;
   final bool showUserLocation;
+  final double? userHeading;
+  final bool followUserLocation;
   final void Function(TransitStop stop)? onStopTap;
   final void Function(TransportFacility facility)? onFacilityTap;
   final void Function(LatLng point)? onMapTap;
@@ -34,6 +38,8 @@ class TransitMap extends StatefulWidget {
     this.language = 'en',
     this.showFacilities = false,
     this.showUserLocation = false,
+    this.userHeading,
+    this.followUserLocation = false,
     this.onStopTap,
     this.onFacilityTap,
     this.onMapTap,
@@ -63,7 +69,14 @@ class _TransitMapState extends State<TransitMap> {
   @override
   void didUpdateWidget(covariant TransitMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.directionsTarget != null &&
+    if (widget.followUserLocation && widget.userLocation != null &&
+        (!oldWidget.followUserLocation || widget.userLocation != oldWidget.userLocation)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        try {
+          _mapController.move(widget.userLocation!, 16.0);
+        } catch (_) {}
+      });
+    } else if (widget.directionsTarget != null &&
         widget.directionsTarget?.id != oldWidget.directionsTarget?.id) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _fitPoints([
@@ -393,6 +406,12 @@ class _TransitMapState extends State<TransitMap> {
             ),
           ),
         ),
+        if (widget.showUserLocation)
+          Positioned(
+            right: 12,
+            top: 62,
+            child: _HeadingCompass(headingDegrees: widget.userHeading),
+          ),
         Positioned(
           right: 12,
           bottom: 36,
@@ -423,6 +442,44 @@ class _TransitMapState extends State<TransitMap> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _HeadingCompass extends StatelessWidget {
+  final double? headingDegrees;
+
+  const _HeadingCompass({required this.headingDegrees});
+
+  @override
+  Widget build(BuildContext context) {
+    const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    final heading = headingDegrees;
+    final cardinal = heading == null
+        ? 'N'
+        : directions[(((heading % 360) + 360 + 22.5) / 45).floor() % directions.length];
+
+    return Material(
+      elevation: 4,
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(13),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('N', style: TextStyle(color: Colors.red, fontSize: 10, fontWeight: FontWeight.bold)),
+            Transform.rotate(
+              angle: (heading ?? 0) * math.pi / 180,
+              child: const Icon(Icons.navigation, color: AppTheme.primaryBlue, size: 23),
+            ),
+            Text(
+              heading == null ? 'GPS' : '$cardinal ${heading.round()}°',
+              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

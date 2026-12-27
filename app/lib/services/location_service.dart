@@ -4,13 +4,21 @@ import 'package:latlong2/latlong.dart';
 class LocationResult {
   final LatLng? position;
   final String? error;
+  final double? headingDegrees;
 
-  const LocationResult({this.position, this.error});
+  const LocationResult({this.position, this.error, this.headingDegrees});
 
   bool get success => position != null;
 }
 
 class LocationService {
+  Stream<Position> get positionStream => Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.bestForNavigation,
+          distanceFilter: 5,
+        ),
+      );
+
   Future<LocationResult> getCurrentLocation() async {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
@@ -42,7 +50,10 @@ class LocationService {
           timeLimit: Duration(seconds: 12),
         ),
       );
-      return LocationResult(position: LatLng(pos.latitude, pos.longitude));
+      return LocationResult(
+        position: LatLng(pos.latitude, pos.longitude),
+        headingDegrees: pos.heading.isFinite && pos.heading >= 0 ? pos.heading : null,
+      );
     } catch (e) {
       return LocationResult(
         error: 'Could not read GPS location ($e). Use manual search instead.',

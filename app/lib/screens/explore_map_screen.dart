@@ -290,6 +290,8 @@ class _ExploreMapScreenState extends State<ExploreMapScreen> {
             center: state.userLocation,
             userLocation: state.userLocation,
             showUserLocation: state.hasGpsLocation,
+            userHeading: state.headingDegrees,
+            followUserLocation: state.navigationActive,
             stops: state.stops,
             facilities: state.facilities,
             backgroundRoutes: _showNetworkLines ? state.routes : const [],
@@ -450,6 +452,20 @@ class _ExploreMapScreenState extends State<ExploreMapScreen> {
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: state.navigationActive
+                              ? state.stopNavigation
+                              : state.startNavigation,
+                          child: Text(
+                            state.navigationActive
+                                ? state.tr('stopNavigation')
+                                : state.tr('startNavigation'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                         TextButton(

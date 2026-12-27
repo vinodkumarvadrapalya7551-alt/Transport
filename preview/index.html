@@ -194,6 +194,11 @@
     .nearby-transit-row { display:flex; align-items:center; gap:8px; padding-top:7px; font-size:13px; }
     .nearby-transit-row > span:first-child { flex:1; min-width:0; }
     .nearby-route-chip { border:0; border-radius:8px; padding:4px 7px; color:#fff; font-weight:700; cursor:pointer; }
+    #liveCompass { position:absolute; z-index:1000; top:112px; right:12px; min-width:68px; text-align:center; padding:7px 9px; border-radius:13px; background:#fff; box-shadow:0 3px 12px rgba(0,0,0,.2); }
+    #liveCompass .north { color:#c62828; font-size:10px; font-weight:800; }
+    #compassArrow { display:block; color:var(--primary); font-size:24px; line-height:25px; }
+    #compassBearing { font-size:10px; font-weight:700; }
+    #navigationControl { position:absolute; z-index:1000; top:112px; left:12px; }
     #locationStartupCover {
       position:absolute; inset:0; z-index:1100; display:flex; align-items:center; justify-content:center;
       padding:20px; background:rgba(239,244,248,.96);
@@ -442,6 +447,8 @@
       <div id="mapWrap">
         <div id="map"></div>
         <div id="nearbyTransitMapCard" class="hidden"></div>
+        <div id="liveCompass" class="hidden"><span class="north">N</span><span id="compassArrow">↑</span><span id="compassBearing">GPS</span></div>
+        <div id="navigationControl" class="hidden"><button class="btn" id="navigationToggle" onclick="toggleLiveNavigation()">▶ Start navigation</button></div>
         <div id="locationStartupCover">
           <div class="card">
             <b id="locationStartupMessage">Finding your live device location…</b>
@@ -526,6 +533,8 @@
     let currentTab = 'plan';
     let showLinesLayer = true, showStopsLayer = true, showFacLayer = false;
     let userLat = 12.9716, userLng = 77.5946, hasGpsLocation = false;
+    let userHeading = null, gpsWatchId = null, isNavigating = false, activeMapRoute = null, activeJourney = null;
+    let lastNearbyRefresh = null, locationRefreshBusy = false;
     let token = localStorage.getItem('nt_token') || '';
     let user = null;
     let stops = [], routes = [], facilities = [], alerts = [], lastOptions = [];
@@ -851,6 +860,10 @@
     }
 
     function showJourneyOnMap(opt) {
+      activeJourney = opt;
+      activeMapRoute = null;
+      isNavigating = false;
+      updateNavigationControl();
       overlayLayer.clearLayers();
       const allPts = [];
       opt.legs.forEach((leg) => {
@@ -1016,13 +1029,16 @@
           userLat = pos.coords.latitude;
           userLng = pos.coords.longitude;
           hasGpsLocation = true;
+          updateLiveHeading(pos.coords.heading);
           userMarker.setLatLng([userLat, userLng]);
           userMarker.addTo(map);
           map.setView([userLat, userLng], 15);
+          startLocationWatch();
           document.getElementById('locationStartupCover').classList.add('hidden');
           document.getElementById('sampleBadge').textContent = 'Live location · sample transit routes';
           try {
             facilities = (await api(`/api/facilities/nearby?lat=${userLat}&lng=${userLng}&type=${nearbyType}`)).facilities;
+            lastNearbyRefresh = { lat: userLat, lng: userLng };
           } catch (_) {}
           updateNearbyTransitMapCard();
           if (announce) toast('Live location updated. Nearby stops and bus routes are shown on the map.');
@@ -1036,6 +1052,68 @@
         },
         { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 },
       ));
+    }
+
+    function updateLiveHeading(value) {
+      if (Number.isFinite(value) && value >= 0) userHeading = value % 360;
+      const compass = document.getElementById('liveCompass');
+      compass.classList.remove('hidden');
+      if (userHeading === null) {
+        document.getElementById('compassArrow').style.transform = 'rotate(0deg)';
+        document.getElementById('compassBearing').textContent = 'GPS';
+      } else {
+        const points = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+        const point = points[Math.round(userHeading / 45) % points.length];
+        document.getElementById('compassArrow').style.transform = `rotate(${userHeading}deg)`;
+        document.getElementById('compassBearing').textContent = `${point} ${Math.round(userHeading)}°`;
+      }
+    }
+
+    function startLocationWatch() {
+      if (!navigator.geolocation) return;
+      if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
+      gpsWatchId = navigator.geolocation.watchPosition((pos) => {
+        userLat = pos.coords.latitude;
+        userLng = pos.coords.longitude;
+        hasGpsLocation = true;
+        updateLiveHeading(pos.coords.heading);
+        userMarker.setLatLng([userLat, userLng]);
+        if (isNavigating) map.panTo([userLat, userLng], { animate: true, duration: 0.4 });
+        updateNearbyTransitMapCard();
+        if (!lastNearbyRefresh || haversineKm(lastNearbyRefresh.lat, lastNearbyRefresh.lng, userLat, userLng) >= 0.3) {
+          refreshLiveNearbyData();
+        }
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 });
+    }
+
+    async function refreshLiveNearbyData() {
+      if (locationRefreshBusy) return;
+      locationRefreshBusy = true;
+      lastNearbyRefresh = { lat: userLat, lng: userLng };
+      try {
+        facilities = (await api(`/api/facilities/nearby?lat=${userLat}&lng=${userLng}&type=${nearbyType}`)).facilities;
+        if (currentTab === 'nearby') renderNearby();
+      } catch (_) {
+        // Keep the last visible nearby results if the network drops.
+      } finally {
+        locationRefreshBusy = false;
+      }
+    }
+
+    function updateNavigationControl() {
+      const visible = Boolean(activeMapRoute || activeJourney);
+      document.getElementById('navigationControl').classList.toggle('hidden', !visible);
+      const button = document.getElementById('navigationToggle');
+      button.textContent = isNavigating ? '■ Stop navigation' : '▶ Start navigation';
+      button.classList.toggle('teal', isNavigating);
+    }
+
+    async function toggleLiveNavigation() {
+      if (!isNavigating && !hasGpsLocation && !await locateGps()) return;
+      isNavigating = !isNavigating;
+      updateNavigationControl();
+      if (isNavigating) map.setView([userLat, userLng], 16);
+      toast(isNavigating ? 'Live location tracking started for this route.' : 'Navigation tracking stopped.');
     }
 
     async function useGpsStart() {
@@ -1111,6 +1189,10 @@
     window.showLineOnMap = (id) => {
       const r = routes.find((x) => x.id === id);
       if (!r) return;
+      activeMapRoute = r;
+      activeJourney = null;
+      isNavigating = false;
+      updateNavigationControl();
       setTab('plan');
       overlayLayer.clearLayers();
       const pts = r.stops.map((e) => [e.stop.lat, e.stop.lng]);
