@@ -18,7 +18,10 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_file
 
-from seed_data import DATA
+if __package__:
+    from .seed_data import DATA
+else:
+    from seed_data import DATA
 
 ROOT = Path(__file__).resolve().parents[1]
 CITY_NAME = DATA["CITY_NAME"]
