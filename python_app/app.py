@@ -269,6 +269,38 @@ def index():
     return send_file(ROOT / "preview" / "index.html")
 
 
+@app.route("/manifest.json", methods=["GET"])
+def manifest():
+    f = Path(__file__).resolve().with_name("manifest.json")
+    return send_file(f, mimetype="application/manifest+json")
+
+
+@app.route("/sw.js", methods=["GET"])
+def service_worker():
+    f = Path(__file__).resolve().with_name("sw.js")
+    resp = send_file(f, mimetype="application/javascript")
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp
+
+
+@app.route("/static/icon-<size>.png", methods=["GET"])
+def icon(size):
+    import io, struct, zlib
+    dim = int(size) if size.isdigit() else 192
+    # Generate a minimal solid-color PNG programmatically (no Pillow needed)
+    def png(w, h, r, g, b):
+        raw = b'\x00' + bytes([r, g, b, 255] * w)
+        lines = raw * h
+        def chunk(tag, data):
+            c = zlib.crc32(tag + data) & 0xffffffff
+            return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', c)
+        ihdr = struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)
+        idat = zlib.compress(lines)
+        return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'IDAT', idat) + chunk(b'IEND', b'')
+    data = png(dim, dim, 15, 76, 129)
+    return app.response_class(data, mimetype='image/png')
+
+
 @app.route("/api/health", methods=["GET"])
 def health():
     return jsonify(status="ok", mode="python-flask (in-memory sample data)", city=CITY_NAME, center=CITY_CENTER)

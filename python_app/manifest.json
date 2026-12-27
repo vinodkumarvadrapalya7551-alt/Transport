@@ -1,0 +1,17 @@
+{
+  "name": "NammaTransit — Public Transport Assistant",
+  "short_name": "NammaTransit",
+  "description": "Bengaluru public transit route planner, nearby stops, delay alerts and journey savings tracker.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f4c81",
+  "theme_color": "#0f4c81",
+  "icons": [
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "categories": ["travel", "navigation", "utilities"],
+  "screenshots": [],
+  "lang": "en"
+}

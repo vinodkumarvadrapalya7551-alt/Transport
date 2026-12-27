@@ -4,6 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NammaTransit — Public Transport & Route Assistance (Live Preview)</title>
+  <meta name="theme-color" content="#0f4c81" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="NammaTransit" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/static/icon-192.png" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
@@ -360,6 +367,7 @@
     <div class="spacer"></div>
     <button class="hbtn" id="gpsBtn" onclick="locateGps()">📍 Use my location</button>
     <button class="hbtn" id="largeTextBtn" onclick="toggleLargeText()">Aa+</button>
+    <button class="hbtn hidden" id="installBtn" onclick="installPwa()">⬇ Install App</button>
     <button class="hbtn" id="authBtn" onclick="openAuthModal()">Log In</button>
   </header>
 
@@ -1481,6 +1489,29 @@
         btn.textContent = 'Log In';
         btn.onclick = openAuthModal;
       }
+    }
+
+    let deferredInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      document.getElementById('installBtn').classList.remove('hidden');
+    });
+    window.addEventListener('appinstalled', () => {
+      document.getElementById('installBtn').classList.add('hidden');
+      deferredInstallPrompt = null;
+      toast('NammaTransit installed successfully!');
+    });
+    window.installPwa = async () => {
+      if (!deferredInstallPrompt) return toast('Use browser menu → "Add to Home Screen" to install.');
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') toast('Installing NammaTransit…');
+      deferredInstallPrompt = null;
+      document.getElementById('installBtn').classList.add('hidden');
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
 
     init();
