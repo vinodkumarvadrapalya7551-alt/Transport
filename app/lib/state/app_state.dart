@@ -25,6 +25,8 @@ class AppState extends ChangeNotifier {
   int selectedNavIndex = 0; // 0=Map, 1=Plan, 2=Lines, 3=Nearby, 4=Alerts, 5=Settings, 6=Admin
   LatLng userLocation = const LatLng(ApiConfig.defaultLat, ApiConfig.defaultLng);
   bool hasGpsLocation = false;
+  bool hasManualLocation = false;
+  bool get hasMapLocation => hasGpsLocation || hasManualLocation;
   bool locating = false;
   String? locationNotice;
 
@@ -80,6 +82,20 @@ class AppState extends ChangeNotifier {
         await _storage.setToken(null);
         api.token = null;
       }
+    }
+
+    // Ask for GPS before loading location-sensitive stops and facilities so
+    // the first map view is centered on the device instead of Bengaluru's demo center.
+    locationNotice = tr('locating');
+    final initialLocation = await _location.getCurrentLocation();
+    if (initialLocation.success && initialLocation.position != null) {
+      userLocation = initialLocation.position!;
+      hasGpsLocation = true;
+      hasManualLocation = false;
+      locationNotice =
+          'GPS: ${userLocation.latitude.toStringAsFixed(4)}, ${userLocation.longitude.toStringAsFixed(4)}';
+    } else {
+      locationNotice = initialLocation.error ?? tr('locationFailed');
     }
 
     await refreshAllData();
@@ -154,6 +170,7 @@ class AppState extends ChangeNotifier {
     if (res.success && res.position != null) {
       userLocation = res.position!;
       hasGpsLocation = true;
+      hasManualLocation = false;
       locationNotice =
           'GPS: ${userLocation.latitude.toStringAsFixed(4)}, ${userLocation.longitude.toStringAsFixed(4)}';
       await refreshAllData();
@@ -168,6 +185,7 @@ class AppState extends ChangeNotifier {
   void setManualLocation(TransitStop stop) {
     userLocation = stop.point;
     hasGpsLocation = false;
+    hasManualLocation = true;
     locationNotice = stop.name.inLang(language);
     notifyListeners();
     refreshFacilities();

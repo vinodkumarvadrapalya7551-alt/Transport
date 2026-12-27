@@ -19,6 +19,24 @@ class ExploreMapScreen extends StatefulWidget {
 class _ExploreMapScreenState extends State<ExploreMapScreen> {
   bool _showFacilities = true;
   bool _showNetworkLines = true;
+  bool _continueWithoutGps = false;
+
+  List<TransitStop> _nearbyTransitStops(AppState state) {
+    final distance = Distance();
+    final nearby = [...state.stops]
+      ..sort((a, b) => distance
+          .as(LengthUnit.Kilometer, state.userLocation, a.point)
+          .compareTo(distance.as(LengthUnit.Kilometer, state.userLocation, b.point)));
+    return nearby
+        .where((stop) => distance.as(LengthUnit.Kilometer, state.userLocation, stop.point) <= 5)
+        .take(3)
+        .toList();
+  }
+
+  List<TransitRoute> _routesServingStop(AppState state, TransitStop stop) {
+    return state.routes.where((route) => route.mode == 'bus' && route.stops.any((entry) =>
+        entry.stop.id == stop.id || entry.stop.code == stop.code)).toList();
+  }
 
   void _showStopSheet(BuildContext context, AppState state, TransitStop stop) {
     final isMetro = stop.type == 'metro';
@@ -271,6 +289,7 @@ class _ExploreMapScreenState extends State<ExploreMapScreen> {
             key: const ValueKey('explore_map'),
             center: state.userLocation,
             userLocation: state.userLocation,
+            showUserLocation: state.hasGpsLocation,
             stops: state.stops,
             facilities: state.facilities,
             backgroundRoutes: _showNetworkLines ? state.routes : const [],
@@ -284,6 +303,47 @@ class _ExploreMapScreenState extends State<ExploreMapScreen> {
             onMapTap: (pt) => _showMapPointSheet(context, state, pt),
           ),
         ),
+        if (!state.hasMapLocation && !_continueWithoutGps)
+          Positioned.fill(
+            child: ColoredBox(
+              color: Colors.white.withValues(alpha: 0.94),
+              child: Center(
+                child: Card(
+                  margin: const EdgeInsets.all(24),
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          state.locating ? Icons.gps_fixed : Icons.location_disabled,
+                          color: AppTheme.primaryBlue,
+                          size: 32,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          state.locating
+                              ? state.tr('locating')
+                              : (state.locationNotice ?? state.tr('locationAccessNeeded')),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: state.locating ? null : state.locateWithGps,
+                          icon: const Icon(Icons.my_location),
+                          label: Text(state.tr('findMyLocation')),
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() => _continueWithoutGps = true),
+                          child: const Text('Continue without GPS'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
 
         // Top floating search + toggles
         Positioned(
@@ -340,6 +400,31 @@ class _ExploreMapScreenState extends State<ExploreMapScreen> {
                   ],
                 ),
               ),
+              if (!state.hasGpsLocation) ...[
+                const SizedBox(height: 6),
+                Material(
+                  color: Colors.white,
+                  elevation: 3,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.location_disabled, color: AppTheme.warningAmber, size: 18),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            state.locationNotice ?? state.tr('locationAccessNeeded'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               if (state.highlightedLine != null ||
                   state.selectedJourney != null ||
                   state.directionsTarget != null) ...[
@@ -384,6 +469,19 @@ class _ExploreMapScreenState extends State<ExploreMapScreen> {
         ),
 
         // Bottom GPS & Quick Plan buttons
+        if (state.hasGpsLocation && state.stops.isNotEmpty)
+          Positioned(
+            left: 12,
+            right: 72,
+            bottom: 76,
+            child: _NearbyTransitCard(
+              state: state,
+              stops: _nearbyTransitStops(state).take(3).toList(),
+              routesForStop: (stop) => _routesServingStop(state, stop),
+              onStopTap: (stop) => _showStopSheet(context, state, stop),
+              onRouteTap: state.showLineOnMap,
+            ),
+          ),
         Positioned(
           left: 12,
           right: 68,
@@ -432,6 +530,96 @@ class _ExploreMapScreenState extends State<ExploreMapScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _NearbyTransitCard extends StatelessWidget {
+  final AppState state;
+  final List<TransitStop> stops;
+  final List<TransitRoute> Function(TransitStop) routesForStop;
+  final ValueChanged<TransitStop> onStopTap;
+  final ValueChanged<TransitRoute> onRouteTap;
+
+  const _NearbyTransitCard({
+    required this.state,
+    required this.stops,
+    required this.routesForStop,
+    required this.onStopTap,
+    required this.onRouteTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      elevation: 5,
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.my_location, color: AppTheme.primaryBlue, size: 17),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Near your live location',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ),
+                Text('within 5 km', style: Theme.of(context).textTheme.labelSmall),
+              ],
+            ),
+            const SizedBox(height: 5),
+            if (stops.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 5),
+                child: Text('No mapped transit stops within 5 km.', style: TextStyle(fontSize: 12)),
+              ),
+            ...stops.map((stop) {
+              final km = Distance().as(LengthUnit.Kilometer, state.userLocation, stop.point);
+              final buses = routesForStop(stop);
+              return Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => onStopTap(stop),
+                        child: Text(
+                          '${stop.name.inLang(state.language)} · ${km.toStringAsFixed(1)} km',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                    if (buses.isEmpty)
+                      const Text('No bus listed', style: TextStyle(fontSize: 11, color: Colors.black54))
+                    else
+                      Wrap(
+                        spacing: 3,
+                        children: buses.take(3).map((route) => InkWell(
+                          onTap: () => onRouteTap(route),
+                          child: Chip(
+                            visualDensity: VisualDensity.compact,
+                            labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                            padding: EdgeInsets.zero,
+                            label: Text(route.code, style: const TextStyle(fontSize: 10)),
+                          ),
+                        )).toList(),
+                      ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
     );
   }
 }

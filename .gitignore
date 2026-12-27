@@ -3,4 +3,7 @@ app/build/
 app/.dart_tool/
 app/.flutter-plugins
 app/.flutter-plugins-dependencies
+__pycache__/
+*.py[cod]
+python_app/*.log
 *.env

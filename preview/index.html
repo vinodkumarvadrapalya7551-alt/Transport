@@ -177,6 +177,28 @@
       font-weight: 600;
       pointer-events: none;
     }
+    #nearbyTransitMapCard {
+      position: absolute;
+      z-index: 1000;
+      left: 12px;
+      bottom: 58px;
+      width: min(430px, calc(100% - 24px));
+      max-height: 32vh;
+      overflow-y: auto;
+      background: rgba(255,255,255,.97);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 4px 16px rgba(0,0,0,.2);
+      padding: 10px 12px;
+    }
+    .nearby-transit-row { display:flex; align-items:center; gap:8px; padding-top:7px; font-size:13px; }
+    .nearby-transit-row > span:first-child { flex:1; min-width:0; }
+    .nearby-route-chip { border:0; border-radius:8px; padding:4px 7px; color:#fff; font-weight:700; cursor:pointer; }
+    #locationStartupCover {
+      position:absolute; inset:0; z-index:1100; display:flex; align-items:center; justify-content:center;
+      padding:20px; background:rgba(239,244,248,.96);
+    }
+    #locationStartupCover .card { max-width:360px; text-align:center; padding:22px; }
     .step-list { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; max-height: 260px; overflow-y: auto; }
     .step-row { padding: 6px 0; border-bottom: 1px dashed #e2e8f0; font-size: calc(13px * var(--scale)); display: flex; justify-content: space-between; gap: 8px; }
     .step-row small { color: var(--muted); white-space: nowrap; }
@@ -329,9 +351,9 @@
 <body>
   <header>
     <h1>🚆 <span id="appName">NammaTransit</span></h1>
-    <span class="badge" id="sampleBadge">Bengaluru Sample Data • Live Preview</span>
+    <span class="badge" id="sampleBadge">Finding your live location…</span>
     <div class="spacer"></div>
-    <button class="hbtn" id="gpsBtn" onclick="locateGps()">📍 GPS</button>
+    <button class="hbtn" id="gpsBtn" onclick="locateGps()">📍 Use my location</button>
     <button class="hbtn" id="largeTextBtn" onclick="toggleLargeText()">Aa+</button>
     <button class="hbtn" id="authBtn" onclick="openAuthModal()">Log In</button>
   </header>
@@ -419,6 +441,15 @@
       <!-- Interactive Google-Maps-Style OpenStreetMap -->
       <div id="mapWrap">
         <div id="map"></div>
+        <div id="nearbyTransitMapCard" class="hidden"></div>
+        <div id="locationStartupCover">
+          <div class="card">
+            <b id="locationStartupMessage">Finding your live device location…</b>
+            <div style="font-size:13px;color:var(--muted);margin:8px 0 12px;">Allow location access to open the map centered on you.</div>
+            <button class="btn" onclick="locateGps()">Use my location</button>
+            <button class="btn sm outline" style="margin-left:6px;" onclick="continueWithoutGps()">Continue without GPS</button>
+          </div>
+        </div>
         <div class="map-float-top">
           <div class="map-style-bar">
             <button class="map-style-btn active" data-style="osm" onclick="setMapStyle('osm')">🗺 Standard</button>
@@ -494,7 +525,7 @@
     let travelMode = 'transit'; // transit | driving | foot | cycling
     let currentTab = 'plan';
     let showLinesLayer = true, showStopsLayer = true, showFacLayer = false;
-    let userLat = 12.9716, userLng = 77.5946;
+    let userLat = 12.9716, userLng = 77.5946, hasGpsLocation = false;
     let token = localStorage.getItem('nt_token') || '';
     let user = null;
     let stops = [], routes = [], facilities = [], alerts = [], lastOptions = [];
@@ -526,7 +557,7 @@
     const facLayer = L.layerGroup();
     const userMarker = L.circleMarker([userLat, userLng], {
       radius: 8, fillColor: '#2962ff', color: '#fff', weight: 3, fillOpacity: 1,
-    }).addTo(map).bindPopup('Your Location');
+    }).bindPopup('Your Live Location');
 
     window.setMapStyle = (style) => {
       if (!BASE_LAYERS[style]) return;
@@ -640,6 +671,11 @@
     }
 
     async function init() {
+      const located = await locateGps(false);
+      if (!located) {
+        document.getElementById('sampleBadge').textContent = 'Location access needed';
+        document.getElementById('locationStartupMessage').textContent = 'Your live location is unavailable.';
+      }
       const [s, r, f, a] = await Promise.all([
         api(`/api/stops?lat=${userLat}&lng=${userLng}`),
         api('/api/routes'),
@@ -654,6 +690,7 @@
       updateAuthBtn();
       populateStopSelects();
       drawNetwork();
+      updateNearbyTransitMapCard();
       planRoutes();
     }
 
@@ -784,6 +821,33 @@
           fillColor: color, color: '#fff', weight: 2, fillOpacity: 1,
         }).bindPopup(`<b>${nameOf(s.name)}</b><br/>${s.area} • ${s.type.toUpperCase()}`).addTo(stopLayer);
       });
+    }
+
+    function haversineKm(lat1, lng1, lat2, lng2) {
+      const rad = (value) => value * Math.PI / 180;
+      const dLat = rad(lat2 - lat1), dLng = rad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function updateNearbyTransitMapCard() {
+      const card = document.getElementById('nearbyTransitMapCard');
+      if (!hasGpsLocation || !stops.length) {
+        card.classList.add('hidden');
+        return;
+      }
+      const nearest = [...stops].map((stop) => {
+        const km = haversineKm(userLat, userLng, stop.lat, stop.lng);
+        const servingBuses = routes.filter((route) => route.mode === 'bus' &&
+          route.stops.some((entry) => entry.stop.id === stop.id || entry.stop.code === stop.code));
+        return { stop, km, servingBuses };
+      }).filter((item) => item.km <= 5).sort((a, b) => a.km - b.km).slice(0, 3);
+      card.innerHTML = `<b>Stops near your live location</b><small style="display:block;color:var(--muted);margin-top:2px;">Bus routes serving each stop · approximate distance · within 5 km</small>
+        ${nearest.length ? nearest.map(({stop, km, servingBuses}) => `<div class="nearby-transit-row">
+          <span><b>${nameOf(stop.name)}</b><small style="display:block;color:var(--muted);">${km.toFixed(1)} km away</small></span>
+          ${servingBuses.length ? servingBuses.slice(0, 3).map((route) => `<button class="nearby-route-chip" style="background:${route.colorHex}" onclick="showLineOnMap('${route.id}')">${route.code}</button>`).join('') : '<small>No bus route listed</small>'}
+        </div>`).join('') : '<div style="font-size:13px;margin-top:7px;">No mapped transit stops within 5 km. Transit routes shown are Bengaluru sample data.</div>'}`;
+      card.classList.remove('hidden');
     }
 
     function showJourneyOnMap(opt) {
@@ -936,23 +1000,46 @@
       planRoutes();
     }
 
-    function locateGps() {
-      if (!navigator.geolocation) return toast('GPS not available in this browser.');
-      navigator.geolocation.getCurrentPosition(
+    function continueWithoutGps() {
+      document.getElementById('locationStartupCover').classList.add('hidden');
+      document.getElementById('sampleBadge').textContent = 'Location off · Bengaluru sample routes';
+    }
+
+    function locateGps(announce = true) {
+      if (!navigator.geolocation) {
+        document.getElementById('locationStartupMessage').textContent = 'Location is not available in this browser.';
+        if (announce) toast('Location is not available in this browser.');
+        return Promise.resolve(false);
+      }
+      return new Promise((resolve) => navigator.geolocation.getCurrentPosition(
         async (pos) => {
           userLat = pos.coords.latitude;
           userLng = pos.coords.longitude;
+          hasGpsLocation = true;
           userMarker.setLatLng([userLat, userLng]);
-          map.setView([userLat, userLng], 13);
-          facilities = (await api(`/api/facilities/nearby?lat=${userLat}&lng=${userLng}&type=${nearbyType}`)).facilities;
-          toast('Location updated via GPS');
+          userMarker.addTo(map);
+          map.setView([userLat, userLng], 15);
+          document.getElementById('locationStartupCover').classList.add('hidden');
+          document.getElementById('sampleBadge').textContent = 'Live location · sample transit routes';
+          try {
+            facilities = (await api(`/api/facilities/nearby?lat=${userLat}&lng=${userLng}&type=${nearbyType}`)).facilities;
+          } catch (_) {}
+          updateNearbyTransitMapCard();
+          if (announce) toast('Live location updated. Nearby stops and bus routes are shown on the map.');
           if (currentTab === 'nearby') renderNearby();
+          resolve(true);
         },
-        () => toast('GPS denied. Using Bengaluru center.')
-      );
+        () => {
+          document.getElementById('locationStartupMessage').textContent = 'Location permission was denied or is unavailable. Allow it in browser settings, then try again.';
+          if (announce) toast('Location permission denied or unavailable.');
+          resolve(false);
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 },
+      ));
     }
 
-    function useGpsStart() {
+    async function useGpsStart() {
+      if (!await locateGps()) return;
       selectedFrom = {
         id: 'gps_current',
         code: 'GPS',

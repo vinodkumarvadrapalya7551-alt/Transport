@@ -16,6 +16,7 @@ class TransitMap extends StatefulWidget {
   final TransportFacility? directionsTarget;
   final String language;
   final bool showFacilities;
+  final bool showUserLocation;
   final void Function(TransitStop stop)? onStopTap;
   final void Function(TransportFacility facility)? onFacilityTap;
   final void Function(LatLng point)? onMapTap;
@@ -32,6 +33,7 @@ class TransitMap extends StatefulWidget {
     this.directionsTarget,
     this.language = 'en',
     this.showFacilities = false,
+    this.showUserLocation = false,
     this.onStopTap,
     this.onFacilityTap,
     this.onMapTap,
@@ -312,7 +314,7 @@ class _TransitMapState extends State<TransitMap> {
     }
 
     // User location pin
-    if (widget.userLocation != null) {
+    if (widget.showUserLocation && widget.userLocation != null) {
       markers.add(
         Marker(
           point: widget.userLocation!,

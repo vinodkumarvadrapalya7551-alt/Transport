@@ -78,7 +78,9 @@ class HomeShell extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  state.tr('sampleDataBadge'),
+                  state.hasGpsLocation
+                      ? state.tr('liveLocationActive')
+                      : state.tr('locationAccessNeeded'),
                   style: const TextStyle(fontSize: 12),
                 ),
               ),
