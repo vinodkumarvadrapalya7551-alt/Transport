@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NammaTransit — Public Transport & Route Assistance (Live Preview)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --primary: #0f4c81;
+      --accent: #00897b;
+      --metro: #7b1fa2;
+      --bus: #1565c0;
+      --walk: #2e7d32;
+      --warn: #ef6c00;
+      --danger: #c62828;
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --border: #d9e2ec;
+      --text: #102a43;
+      --muted: #486581;
+      --scale: 1;
+    }
+    body.large-text { --scale: 1.18; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: calc(15px * var(--scale));
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(0,0,0,.15);
+    }
+    header h1 { font-size: calc(19px * var(--scale)); margin: 0; display: flex; align-items: center; gap: 8px; }
+    .badge {
+      background: rgba(255,255,255,.2);
+      padding: 3px 10px;
+      border-radius: 99px;
+      font-size: calc(11.5px * var(--scale));
+    }
+    .spacer { flex: 1; }
+    .hbtn {
+      background: rgba(255,255,255,.16);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,.3);
+      border-radius: 10px;
+      padding: 6px 12px;
+      cursor: pointer;
+      font-size: calc(13px * var(--scale));
+      font-weight: 600;
+    }
+    .hbtn.active { background: #ffc107; color: #102a43; border-color: #ffc107; }
+    .layout {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+    nav {
+      width: 215px;
+      background: #fff;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 10px;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      padding: 12px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      font-size: calc(15px * var(--scale));
+      font-weight: 500;
+      text-align: left;
+    }
+    .nav-btn:hover { background: #edf2f7; }
+    .nav-btn.active { background: rgba(15,76,129,.12); color: var(--primary); font-weight: 700; }
+    .lang-row { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--primary);
+      padding: 6px 11px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: calc(13px * var(--scale));
+      font-weight: 600;
+    }
+    .chip.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    main {
+      flex: 1;
+      display: flex;
+      min-width: 0;
+      min-height: 0;
+      position: relative;
+    }
+    .side-panel {
+      width: 430px;
+      background: var(--bg);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .full-panel {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px;
+      max-width: 1080px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    #mapWrap { flex: 1; position: relative; min-width: 0; }
+    #map { width: 100%; height: 100%; }
+    .map-float-top {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: flex-end;
+    }
+    .map-style-bar {
+      background: #fff;
+      border-radius: 12px;
+      padding: 4px;
+      display: flex;
+      gap: 4px;
+      box-shadow: 0 3px 12px rgba(0,0,0,.18);
+    }
+    .map-style-btn {
+      border: none;
+      background: transparent;
+      color: var(--text);
+      padding: 5px 9px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .map-style-btn.active { background: var(--primary); color: #fff; }
+    .map-hint {
+      position: absolute;
+      bottom: 24px;
+      left: 12px;
+      z-index: 1000;
+      background: rgba(16,42,67,.85);
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+    #nearbyTransitMapCard {
+      position: absolute;
+      z-index: 1000;
+      left: 12px;
+      bottom: 58px;
+      width: min(430px, calc(100% - 24px));
+      max-height: 32vh;
+      overflow-y: auto;
+      background: rgba(255,255,255,.97);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 4px 16px rgba(0,0,0,.2);
+      padding: 10px 12px;
+    }
+    .nearby-transit-row { display:flex; align-items:center; gap:8px; padding-top:7px; font-size:13px; }
+    .nearby-transit-row > span:first-child { flex:1; min-width:0; }
+    .nearby-route-chip { border:0; border-radius:8px; padding:4px 7px; color:#fff; font-weight:700; cursor:pointer; }
+    #liveCompass { position:absolute; z-index:1000; top:112px; right:12px; min-width:68px; text-align:center; padding:7px 9px; border-radius:13px; background:#fff; box-shadow:0 3px 12px rgba(0,0,0,.2); }
+    #liveCompass .north { color:#c62828; font-size:10px; font-weight:800; }
+    #compassArrow { display:block; color:var(--primary); font-size:24px; line-height:25px; }
+    #compassBearing { font-size:10px; font-weight:700; }
+    #navigationControl { position:absolute; z-index:1000; top:112px; left:12px; }
+    #locationStartupCover {
+      position:absolute; inset:0; z-index:1100; display:flex; align-items:center; justify-content:center;
+      padding:20px; background:rgba(239,244,248,.96);
+    }
+    #locationStartupCover .card { max-width:360px; text-align:center; padding:22px; }
+    .step-list { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; max-height: 260px; overflow-y: auto; }
+    .step-row { padding: 6px 0; border-bottom: 1px dashed #e2e8f0; font-size: calc(13px * var(--scale)); display: flex; justify-content: space-between; gap: 8px; }
+    .step-row small { color: var(--muted); white-space: nowrap; }
+    .mode-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 10px; }
+    .mode-btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 10px;
+      padding: 7px 4px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .mode-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 2px 6px rgba(16,42,67,.04);
+    }
+    .card.selected { border: 2px solid var(--primary); }
+    .btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-weight: 600;
+      font-size: calc(14px * var(--scale));
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      justify-content: center;
+    }
+    .btn.teal { background: var(--accent); }
+    .btn.green { background: var(--walk); }
+    .btn.danger { background: var(--danger); }
+    .btn.outline { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+    .btn.sm { padding: 6px 11px; font-size: calc(12.5px * var(--scale)); border-radius: 10px; }
+    label { font-size: calc(12.5px * var(--scale)); color: var(--muted); font-weight: 600; display: block; margin-bottom: 4px; }
+    select, input, textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 11px;
+      border: 1px solid #cfd8e3;
+      font-size: calc(14px * var(--scale));
+      background: #fff;
+    }
+    .input-row { display: flex; gap: 6px; align-items: center; }
+    .savings-pill {
+      background: #e8f5e9;
+      color: #1b5e20;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: calc(13px * var(--scale));
+      font-weight: 600;
+      margin-top: 8px;
+    }
+    .leg-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: #fff;
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: calc(12px * var(--scale));
+      font-weight: 700;
+    }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .eco-banner {
+      background: linear-gradient(135deg, #1b5e20, #00897b);
+      color: #fff;
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+    .kpi { background: rgba(255,255,255,.16); border-radius: 12px; padding: 10px; text-align: center; }
+    .kpi b { font-size: calc(20px * var(--scale)); display: block; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #102a43;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 12px;
+      z-index: 9999;
+      font-weight: 600;
+      display: none;
+    }
+    .hidden { display: none !important; }
+    .ac-wrap { position: relative; flex: 1; }
+    .ac-list {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 8px 22px rgba(16,42,67,.16);
+      max-height: 260px;
+      overflow-y: auto;
+      z-index: 2000;
+      margin-top: 4px;
+    }
+    .ac-item {
+      padding: 9px 12px;
+      border-bottom: 1px solid #edf2f7;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .ac-item:hover { background: #edf4fc; }
+    .ac-item small { color: var(--muted); font-size: calc(12px * var(--scale)); }
+    .ac-tag {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 6px;
+      margin-right: 5px;
+      color: #fff;
+    }
+    @media (max-width: 900px) {
+      .layout { flex-direction: column-reverse; }
+      nav {
+        width: 100%;
+        flex-direction: row;
+        border-right: none;
+        border-top: 1px solid var(--border);
+        overflow-x: auto;
+        padding: 6px;
+      }
+      .nav-btn { flex-direction: column; gap: 2px; font-size: 11px; padding: 8px 10px; flex: 1; text-align: center; justify-content: center; }
+      .lang-row, .admin-nav { display: none !important; }
+      main { flex-direction: column; }
+      .side-panel { width: 100%; max-height: 50vh; border-right: none; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🚆 <span id="appName">NammaTransit</span></h1>
+    <span class="badge" id="sampleBadge">Finding your live location…</span>
+    <div class="spacer"></div>
+    <button class="hbtn" id="gpsBtn" onclick="locateGps()">📍 Use my location</button>
+    <button class="hbtn" id="largeTextBtn" onclick="toggleLargeText()">Aa+</button>
+    <button class="hbtn" id="authBtn" onclick="openAuthModal()">Log In</button>
+  </header>
+
+  <div class="layout">
+    <nav id="sidebar">
+      <button class="nav-btn active" data-tab="plan" onclick="setTab('plan')">🧭 <span data-i18n="navPlan">Routes</span></button>
+      <button class="nav-btn" data-tab="lines" onclick="setTab('lines')">🚇 <span data-i18n="navLines">Lines</span></button>
+      <button class="nav-btn" data-tab="nearby" onclick="setTab('nearby')">🅿️ <span data-i18n="navNearby">Nearby</span></button>
+      <button class="nav-btn" data-tab="alerts" onclick="setTab('alerts')">🔔 <span data-i18n="navAlerts">Alerts & Saved</span></button>
+      <button class="nav-btn admin-nav" data-tab="admin" onclick="setTab('admin')">🛠️ <span data-i18n="navAdmin">Admin (Web)</span></button>
+      <div class="lang-row">
+        <button class="chip active" onclick="setLang('en', this)">EN</button>
+        <button class="chip" onclick="setLang('hi', this)">हिन्दी</button>
+        <button class="chip" onclick="setLang('kn', this)">ಕನ್ನಡ</button>
+      </div>
+    </nav>
+
+    <main>
+      <!-- Planner beside Map (Web) / stacked (Mobile) -->
+      <div class="side-panel" id="planPanel">
+        <div class="card">
+          <div class="between" style="margin-bottom:8px;">
+            <span style="font-size:12px;color:var(--muted);font-weight:700;">SEARCH SCOPE</span>
+            <div class="row" style="gap:5px;">
+              <button class="chip active" style="padding:3px 9px;font-size:12px;" data-scope="all" onclick="setScope('all')">🌍 World + Local</button>
+              <button class="chip" style="padding:3px 9px;font-size:12px;" data-scope="local" onclick="setScope('local')">🚇 Local Only</button>
+            </div>
+          </div>
+
+          <label data-i18n="startPoint">Start location (any place in the world)</label>
+          <div class="input-row">
+            <div class="ac-wrap">
+              <input id="fromInput" type="text" autocomplete="off" placeholder="Search any city, stop, airport, address..." oninput="onLocInput('from', this.value)" onfocus="onLocFocus('from')" />
+              <div id="fromList" class="ac-list hidden"></div>
+            </div>
+            <button class="btn sm outline" title="Voice search" onclick="voiceSelect('from')">🎤</button>
+          </div>
+          <div class="between" style="margin: 8px 0;">
+            <button class="btn sm outline" onclick="useGpsStart()" data-i18n="useGps">📍 Use my location</button>
+            <button class="btn sm outline" onclick="swapStops()" data-i18n="swap">⇅ Swap</button>
+          </div>
+          <label data-i18n="destination">Destination (any place in the world)</label>
+          <div class="input-row">
+            <div class="ac-wrap">
+              <input id="toInput" type="text" autocomplete="off" placeholder="Search Tokyo, London, Mumbai, MG Road..." oninput="onLocInput('to', this.value)" onfocus="onLocFocus('to')" />
+              <div id="toList" class="ac-list hidden"></div>
+            </div>
+            <button class="btn sm outline" title="Voice search" onclick="voiceSelect('to')">🎤</button>
+          </div>
+          <div style="margin-top: 10px;">
+            <label data-i18n="compareVehicle">Compare CO₂ & Money vs</label>
+            <select id="vehicleSelect" onchange="planRoutes()">
+              <option value="car_petrol">Petrol Car</option>
+              <option value="car_diesel">Diesel Car</option>
+              <option value="scooter">Petrol Scooter / Bike</option>
+            </select>
+          </div>
+          <div class="mode-bar">
+            <button class="mode-btn active" data-tmode="transit" onclick="setTravelMode('transit')">🚇 Transit</button>
+            <button class="mode-btn" data-tmode="driving" onclick="setTravelMode('driving')">🚗 Drive</button>
+            <button class="mode-btn" data-tmode="foot" onclick="setTravelMode('foot')">🚶 Walk</button>
+            <button class="mode-btn" data-tmode="cycling" onclick="setTravelMode('cycling')">🚲 Cycle</button>
+          </div>
+
+          <button class="btn teal" style="width:100%; margin-top:4px;" onclick="planRoutes()" data-i18n="findRoutes">Find Routes</button>
+          <button class="btn outline sm" style="width:100%; margin-top:6px;" onclick="openGoogleMaps()">↗ Open Route in Google Maps</button>
+        </div>
+
+        <div class="row">
+          <button class="chip active" data-sort="fastest" onclick="setSort('fastest')" data-i18n="sortFastest">Fastest</button>
+          <button class="chip" data-sort="cheapest" onclick="setSort('cheapest')" data-i18n="sortCheapest">Cheapest</button>
+          <button class="chip" data-sort="fewest_transfers" onclick="setSort('fewest_transfers')" data-i18n="sortFewest">Fewest Transfers</button>
+        </div>
+
+        <div id="routeResults"></div>
+      </div>
+
+      <!-- Full Panels for Lines / Nearby / Alerts / Admin -->
+      <div class="full-panel hidden" id="linesPanel"></div>
+      <div class="full-panel hidden" id="nearbyPanel"></div>
+      <div class="full-panel hidden" id="alertsPanel"></div>
+      <div class="full-panel hidden" id="adminPanel"></div>
+
+      <!-- Interactive Google-Maps-Style OpenStreetMap -->
+      <div id="mapWrap">
+        <div id="map"></div>
+        <div id="nearbyTransitMapCard" class="hidden"></div>
+        <div id="liveCompass" class="hidden"><span class="north">N</span><span id="compassArrow">↑</span><span id="compassBearing">GPS</span></div>
+        <div id="navigationControl" class="hidden"><button class="btn" id="navigationToggle" onclick="toggleLiveNavigation()">▶ Start navigation</button></div>
+        <div id="locationStartupCover">
+          <div class="card">
+            <b id="locationStartupMessage">Finding your live device location…</b>
+            <div style="font-size:13px;color:var(--muted);margin:8px 0 12px;">Allow location access to open the map centered on you.</div>
+            <button class="btn" onclick="locateGps()">Use my location</button>
+            <button class="btn sm outline" style="margin-left:6px;" onclick="continueWithoutGps()">Continue without GPS</button>
+          </div>
+        </div>
+        <div class="map-float-top">
+          <div class="map-style-bar">
+            <button class="map-style-btn active" data-style="osm" onclick="setMapStyle('osm')">🗺 Standard</button>
+            <button class="map-style-btn" data-style="light" onclick="setMapStyle('light')">✨ Clean</button>
+            <button class="map-style-btn" data-style="satellite" onclick="setMapStyle('satellite')">🛰 Satellite</button>
+            <button class="map-style-btn" data-style="terrain" onclick="setMapStyle('terrain')">⛰ Terrain</button>
+          </div>
+          <div class="map-style-bar">
+            <button class="map-style-btn active" id="toggleLinesBtn" onclick="toggleLayer('lines')">Lines</button>
+            <button class="map-style-btn active" id="toggleStopsBtn" onclick="toggleLayer('stops')">Stops</button>
+            <button class="map-style-btn" id="toggleFacBtn" onclick="toggleLayer('fac')">Nearby</button>
+          </div>
+        </div>
+        <div class="map-hint">💡 Click anywhere on the map to set Start / Destination or open in Google Maps</div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Auth Modal -->
+  <div id="authModal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:5000;">
+    <div class="card" style="width:390px;max-width:92vw;padding:22px;">
+      <div class="between" style="margin-bottom:10px;">
+        <h3 style="margin:0;">Account Login</h3>
+        <button class="btn sm outline" onclick="closeAuthModal()">✕</button>
+      </div>
+      <label>Email</label>
+      <input id="loginEmail" type="email" value="user@transit.demo" />
+      <label style="margin-top:10px;">Password</label>
+      <input id="loginPassword" type="password" value="user123" />
+      <div id="authErr" style="color:var(--danger);font-size:13px;margin-top:8px;"></div>
+      <button class="btn" style="width:100%;margin-top:12px;" onclick="doLogin()">Log In</button>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn sm outline" onclick="fillDemo('user')">Fill Commuter</button>
+        <button class="btn sm outline" onclick="fillDemo('admin')">Fill Admin (Web)</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-top:10px;">
+        Commuter: <b>user@transit.demo</b> / <b>user123</b><br />
+        Admin: <b>admin@transit.demo</b> / <b>admin123</b>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const I18N = {
+      en: {
+        appName: 'NammaTransit',
+        navPlan: 'Routes', navLines: 'Lines', navNearby: 'Nearby', navAlerts: 'Alerts & Saved', navAdmin: 'Admin (Web)',
+        startPoint: 'Start location', destination: 'Destination', useGps: '📍 Use my location', swap: '⇅ Swap',
+        compareVehicle: 'Compare CO₂ & Money vs', findRoutes: 'Find Routes',
+        sortFastest: 'Fastest', sortCheapest: 'Cheapest', sortFewest: 'Fewest Transfers',
+      },
+      hi: {
+        appName: 'नम्मा ट्रांज़िट',
+        navPlan: 'रूट खोजें', navLines: 'लाइनें', navNearby: 'आसपास', navAlerts: 'अलर्ट और पसंदीदा', navAdmin: 'एडमिन (वेब)',
+        startPoint: 'शुरुआती स्थान', destination: 'गंतव्य', useGps: '📍 मेरी लोकेशन', swap: '⇅ बदलें',
+        compareVehicle: 'निजी वाहन से तुलना', findRoutes: 'रूट देखें',
+        sortFastest: 'सबसे तेज़', sortCheapest: 'सबसे सस्ता', sortFewest: 'कम बदलना',
+      },
+      kn: {
+        appName: 'ನಮ್ಮ ಟ್ರಾನ್ಸಿಟ್',
+        navPlan: 'ಮಾರ್ಗ', navLines: 'ಮಾರ್ಗಗಳು', navNearby: 'ಹತ್ತಿರದ', navAlerts: 'ಎಚ್ಚರಿಕೆ', navAdmin: 'ಅಡ್ಮಿನ್ (ವೆಬ್)',
+        startPoint: 'ಪ್ರಾರಂಭ ಸ್ಥಳ', destination: 'ಗಮ್ಯಸ್ಥಾನ', useGps: '📍 ನನ್ನ ಸ್ಥಳ', swap: '⇅ ಬದಲಿಸಿ',
+        compareVehicle: 'ಹೋಲಿಕೆ ವಾಹನ', findRoutes: 'ಮಾರ್ಗ ಹುಡುಕಿ',
+        sortFastest: 'ವೇಗದ', sortCheapest: 'ಅಗ್ಗದ', sortFewest: 'ಕಡಿಮೆ ಬದಲಾವಣೆ',
+      },
+    };
+
+    let lang = 'en';
+    let sortBy = 'fastest';
+    let searchScope = 'all'; // all (world + local) | local
+    let travelMode = 'transit'; // transit | driving | foot | cycling
+    let currentTab = 'plan';
+    let showLinesLayer = true, showStopsLayer = true, showFacLayer = false;
+    let userLat = 12.9716, userLng = 77.5946, hasGpsLocation = false;
+    let userHeading = null, gpsWatchId = null, isNavigating = false, activeMapRoute = null, activeJourney = null;
+    let lastNearbyRefresh = null, locationRefreshBusy = false;
+    let token = localStorage.getItem('nt_token') || '';
+    let user = null;
+    let stops = [], routes = [], facilities = [], alerts = [], lastOptions = [];
+    let selectedFrom = null, selectedTo = null;
+    let searchTimers = { from: null, to: null };
+    let acCache = { from: [], to: [] };
+    let nearbyType = 'all';
+
+    // Initialize Leaflet map with Google-Maps-style tile layer options
+    const map = L.map('map').setView([userLat, userLng], 12);
+    const BASE_LAYERS = {
+      osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, attribution: '&copy; OpenStreetMap contributors',
+      }),
+      light: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        maxZoom: 19, attribution: '&copy; OpenStreetMap &copy; CARTO',
+      }),
+      satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19, attribution: '&copy; Esri World Imagery',
+      }),
+      terrain: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+        maxZoom: 17, attribution: '&copy; OpenTopoMap contributors',
+      }),
+    };
+    let activeBaseLayer = BASE_LAYERS.osm.addTo(map);
+    const networkLayer = L.layerGroup().addTo(map);
+    const overlayLayer = L.layerGroup().addTo(map);
+    const stopLayer = L.layerGroup().addTo(map);
+    const facLayer = L.layerGroup();
+    const userMarker = L.circleMarker([userLat, userLng], {
+      radius: 8, fillColor: '#2962ff', color: '#fff', weight: 3, fillOpacity: 1,
+    }).bindPopup('Your Live Location');
+
+    window.setMapStyle = (style) => {
+      if (!BASE_LAYERS[style]) return;
+      map.removeLayer(activeBaseLayer);
+      activeBaseLayer = BASE_LAYERS[style].addTo(map);
+      document.querySelectorAll('[data-style]').forEach((b) => b.classList.toggle('active', b.dataset.style === style));
+    };
+
+    window.toggleLayer = (which) => {
+      if (which === 'lines') {
+        showLinesLayer = !showLinesLayer;
+        showLinesLayer ? map.addLayer(networkLayer) : map.removeLayer(networkLayer);
+        document.getElementById('toggleLinesBtn').classList.toggle('active', showLinesLayer);
+      } else if (which === 'stops') {
+        showStopsLayer = !showStopsLayer;
+        showStopsLayer ? map.addLayer(stopLayer) : map.removeLayer(stopLayer);
+        document.getElementById('toggleStopsBtn').classList.toggle('active', showStopsLayer);
+      } else if (which === 'fac') {
+        showFacLayer = !showFacLayer;
+        if (showFacLayer) { drawFacilityPins(); map.addLayer(facLayer); }
+        else map.removeLayer(facLayer);
+        document.getElementById('toggleFacBtn').classList.toggle('active', showFacLayer);
+      }
+    };
+
+    function drawFacilityPins() {
+      facLayer.clearLayers();
+      facilities.forEach((f) => {
+        const icon = f.type === 'parking' ? '🅿️' : f.type === 'auto_stand' ? '🛺' : f.type === 'taxi_stand' ? '🚕' : f.type === 'metro_station' ? '🚇' : '🚌';
+        L.marker([f.lat, f.lng], {
+          icon: L.divIcon({ html: `<div style="font-size:18px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45));">${icon}</div>`, className: '', iconSize: [22, 22] }),
+        }).bindPopup(`<b>${nameOf(f.name)}</b><br/>${f.address}<br/>Hours: ${f.openHours}`).addTo(facLayer);
+      });
+    }
+
+    // Click anywhere on map (Google Maps style!) to set Start / Destination / Google Maps
+    map.on('click', (e) => {
+      const lat = Number(e.latlng.lat.toFixed(5));
+      const lng = Number(e.latlng.lng.toFixed(5));
+      const gmUrl = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+      L.popup()
+        .setLatLng(e.latlng)
+        .setContent(`
+          <div style="min-width:190px;">
+            <b>Selected Map Point</b><br/>
+            <small style="color:#486581;">${lat}, ${lng}</small>
+            <div style="display:flex;flex-direction:column;gap:5px;margin-top:8px;">
+              <button class="btn sm" onclick='pickMapPoint("from", ${lat}, ${lng})'>Set as Start</button>
+              <button class="btn sm teal" onclick='pickMapPoint("to", ${lat}, ${lng})'>Set as Destination</button>
+              <button class="btn sm outline" onclick='nearbyAtPoint(${lat}, ${lng})'>Nearby Facilities Here</button>
+              <a class="btn sm outline" style="text-decoration:none;" target="_blank" href="${gmUrl}">↗ View in Google Maps</a>
+            </div>
+          </div>
+        `)
+        .openOn(map);
+    });
+
+    window.pickMapPoint = (which, lat, lng) => {
+      const item = {
+        id: `world_pin_${lat}_${lng}`,
+        code: 'PIN',
+        name: { en: `Pin (${lat.toFixed(3)}, ${lng.toFixed(3)})`, hi: `पिन (${lat.toFixed(3)}, ${lng.toFixed(3)})`, kn: `ಪಿನ್ (${lat.toFixed(3)}, ${lng.toFixed(3)})` },
+        lat, lng, source: 'world',
+      };
+      if (which === 'from') {
+        selectedFrom = item;
+        document.getElementById('fromInput').value = nameOf(item.name);
+      } else {
+        selectedTo = item;
+        document.getElementById('toInput').value = nameOf(item.name);
+      }
+      map.closePopup();
+      planRoutes();
+    };
+
+    window.nearbyAtPoint = async (lat, lng) => {
+      userLat = lat; userLng = lng;
+      userMarker.setLatLng([lat, lng]);
+      map.closePopup();
+      setTab('nearby');
+    };
+
+    window.setTravelMode = (mode) => {
+      travelMode = mode;
+      document.querySelectorAll('[data-tmode]').forEach((b) => b.classList.toggle('active', b.dataset.tmode === mode));
+      planRoutes();
+    };
+
+    window.openGoogleMaps = () => {
+      if (!selectedFrom || !selectedTo) return toast('Pick start and destination first');
+      const gmMode = travelMode === 'foot' ? 'walking' : travelMode === 'cycling' ? 'bicycling' : travelMode === 'driving' ? 'driving' : 'transit';
+      const url = `https://www.google.com/maps/dir/?api=1&origin=${selectedFrom.lat},${selectedFrom.lng}&destination=${selectedTo.lat},${selectedTo.lng}&travelmode=${gmMode}`;
+      window.open(url, '_blank');
+    };
+
+    const nameOf = (obj) => (obj && (obj[lang] || obj.en)) || (typeof obj === 'string' ? obj : '');
+    function toast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      setTimeout(() => (t.style.display = 'none'), 2600);
+    }
+
+    async function api(path, opts = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch(path, { ...opts, headers });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    async function init() {
+      const located = await locateGps(false);
+      if (!located) {
+        document.getElementById('sampleBadge').textContent = 'Location access needed';
+        document.getElementById('locationStartupMessage').textContent = 'Your live location is unavailable.';
+      }
+      const [s, r, f, a] = await Promise.all([
+        api(`/api/stops?lat=${userLat}&lng=${userLng}`),
+        api('/api/routes'),
+        api(`/api/facilities/nearby?lat=${userLat}&lng=${userLng}`),
+        api('/api/alerts'),
+      ]);
+      stops = s.stops; routes = r.routes; facilities = f.facilities; alerts = a.alerts;
+
+      if (token) {
+        try { user = (await api('/api/auth/me')).user; } catch { token = ''; localStorage.removeItem('nt_token'); }
+      }
+      updateAuthBtn();
+      populateStopSelects();
+      drawNetwork();
+      updateNearbyTransitMapCard();
+      planRoutes();
+    }
+
+    function populateStopSelects() {
+      const maj = stops.find((s) => s.code === 'MAJ') || stops[0];
+      const wfd = stops.find((s) => s.code === 'WFD') || stops[stops.length - 1];
+      if (!selectedFrom && maj) {
+        selectedFrom = { ...maj, source: 'transit' };
+      }
+      if (!selectedTo && wfd) {
+        selectedTo = { ...wfd, source: 'transit' };
+      }
+      if (selectedFrom) document.getElementById('fromInput').value = nameOf(selectedFrom.name);
+      if (selectedTo) document.getElementById('toInput').value = nameOf(selectedTo.name);
+    }
+
+    function setScope(scope) {
+      searchScope = scope;
+      document.querySelectorAll('[data-scope]').forEach((b) => b.classList.toggle('active', b.dataset.scope === scope));
+      toast(scope === 'all' ? 'Searching all locations worldwide + local stops' : 'Searching local transit stops only');
+    }
+
+    function renderAcList(which, items, loading = false) {
+      const listEl = document.getElementById(`${which}List`);
+      acCache[which] = items;
+      if (loading) {
+        listEl.innerHTML = `<div class="ac-item"><small>Searching worldwide locations...</small></div>`;
+        listEl.classList.remove('hidden');
+        return;
+      }
+      if (!items.length) {
+        listEl.innerHTML = `<div class="ac-item"><small>No matching locations found.</small></div>`;
+        listEl.classList.remove('hidden');
+        return;
+      }
+      listEl.innerHTML = items.map((item, idx) => {
+        const isWorld = item.source === 'world';
+        const tagColor = isWorld ? '#00897b' : (item.type === 'metro' ? '#7b1fa2' : '#1565c0');
+        const tagLabel = isWorld ? 'WORLD' : (item.code || 'STOP');
+        const sub = isWorld ? (item.displayName || item.area || '') : `${item.area || 'Bengaluru'} • ${(item.type || '').toUpperCase()}`;
+        return `
+          <div class="ac-item" onmousedown='pickLoc("${which}", ${idx})'>
+            <div><span class="ac-tag" style="background:${tagColor}">${tagLabel}</span><b>${nameOf(item.name)}</b></div>
+            <small>${sub}</small>
+          </div>
+        `;
+      }).join('');
+      listEl.classList.remove('hidden');
+    }
+
+    window.pickLoc = (which, idx) => {
+      const item = acCache[which][idx];
+      if (!item) return;
+      if (which === 'from') {
+        selectedFrom = item;
+        document.getElementById('fromInput').value = nameOf(item.name);
+        document.getElementById('fromList').classList.add('hidden');
+      } else {
+        selectedTo = item;
+        document.getElementById('toInput').value = nameOf(item.name);
+        document.getElementById('toList').classList.add('hidden');
+      }
+      map.setView([item.lat, item.lng], item.source === 'world' ? 11 : 13);
+      planRoutes();
+    };
+
+    function onLocFocus(which) {
+      const val = document.getElementById(`${which}Input`).value.trim();
+      if (val.length < 2) {
+        renderAcList(which, stops.slice(0, 10).map((s) => ({ ...s, source: 'transit' })));
+      }
+    }
+
+    function onLocInput(which, val) {
+      clearTimeout(searchTimers[which]);
+      const q = val.trim();
+      if (q.length < 2) {
+        renderAcList(which, stops.slice(0, 10).map((s) => ({ ...s, source: 'transit' })));
+        return;
+      }
+      // Show matching local stops immediately
+      const ql = q.toLowerCase();
+      const instantLocal = stops
+        .filter((s) => s.name.en.toLowerCase().includes(ql) || s.area.toLowerCase().includes(ql) || s.code.toLowerCase().includes(ql))
+        .slice(0, 5)
+        .map((s) => ({ ...s, source: 'transit' }));
+
+      if (searchScope === 'local') {
+        renderAcList(which, instantLocal);
+        return;
+      }
+
+      if (instantLocal.length) renderAcList(which, instantLocal);
+      else renderAcList(which, [], true);
+
+      searchTimers[which] = setTimeout(async () => {
+        try {
+          const data = await api(`/api/geocode?q=${encodeURIComponent(q)}&scope=${searchScope}&lang=${lang}`);
+          renderAcList(which, data.results || instantLocal);
+        } catch {
+          renderAcList(which, instantLocal);
+        }
+      }, 320);
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.ac-wrap')) {
+        document.getElementById('fromList')?.classList.add('hidden');
+        document.getElementById('toList')?.classList.add('hidden');
+      }
+    });
+
+    function drawNetwork() {
+      networkLayer.clearLayers();
+      stopLayer.clearLayers();
+      routes.forEach((r) => {
+        const pts = r.stops.map((e) => [e.stop.lat, e.stop.lng]);
+        L.polyline(pts, {
+          color: r.colorHex,
+          weight: r.mode === 'metro' ? 4 : 2.5,
+          opacity: r.mode === 'metro' ? 0.65 : 0.35,
+        }).addTo(networkLayer);
+      });
+      stops.forEach((s) => {
+        const color = s.type === 'interchange' ? '#0f4c81' : (s.type === 'metro' ? '#7b1fa2' : '#1565c0');
+        L.circleMarker([s.lat, s.lng], {
+          radius: s.type === 'interchange' ? 7 : 5,
+          fillColor: color, color: '#fff', weight: 2, fillOpacity: 1,
+        }).bindPopup(`<b>${nameOf(s.name)}</b><br/>${s.area} • ${s.type.toUpperCase()}`).addTo(stopLayer);
+      });
+    }
+
+    function haversineKm(lat1, lng1, lat2, lng2) {
+      const rad = (value) => value * Math.PI / 180;
+      const dLat = rad(lat2 - lat1), dLng = rad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function updateNearbyTransitMapCard() {
+      const card = document.getElementById('nearbyTransitMapCard');
+      if (!hasGpsLocation || !stops.length) {
+        card.classList.add('hidden');
+        return;
+      }
+      const nearest = [...stops].map((stop) => {
+        const km = haversineKm(userLat, userLng, stop.lat, stop.lng);
+        const servingBuses = routes.filter((route) => route.mode === 'bus' &&
+          route.stops.some((entry) => entry.stop.id === stop.id || entry.stop.code === stop.code));
+        return { stop, km, servingBuses };
+      }).filter((item) => item.km <= 5).sort((a, b) => a.km - b.km).slice(0, 3);
+      card.innerHTML = `<b>Stops near your live location</b><small style="display:block;color:var(--muted);margin-top:2px;">Bus routes serving each stop · approximate distance · within 5 km</small>
+        ${nearest.length ? nearest.map(({stop, km, servingBuses}) => `<div class="nearby-transit-row">
+          <span><b>${nameOf(stop.name)}</b><small style="display:block;color:var(--muted);">${km.toFixed(1)} km away</small></span>
+          ${servingBuses.length ? servingBuses.slice(0, 3).map((route) => `<button class="nearby-route-chip" style="background:${route.colorHex}" onclick="showLineOnMap('${route.id}')">${route.code}</button>`).join('') : '<small>No bus route listed</small>'}
+        </div>`).join('') : '<div style="font-size:13px;margin-top:7px;">No mapped transit stops within 5 km. Transit routes shown are Bengaluru sample data.</div>'}`;
+      card.classList.remove('hidden');
+    }
+
+    function showJourneyOnMap(opt) {
+      activeJourney = opt;
+      activeMapRoute = null;
+      isNavigating = false;
+      updateNavigationControl();
+      overlayLayer.clearLayers();
+      const allPts = [];
+      opt.legs.forEach((leg) => {
+        const pts = leg.polyline.map((p) => [p.lat, p.lng]);
+        allPts.push(...pts);
+        L.polyline(pts, {
+          color: leg.mode === 'walk' ? '#2e7d32' : leg.colorHex,
+          weight: leg.mode === 'walk' ? 4 : 6,
+          dashArray: leg.mode === 'walk' ? '6, 8' : null,
+        }).addTo(overlayLayer);
+      });
+      if (allPts.length > 1) {
+        L.marker(allPts[0]).bindPopup('Start').addTo(overlayLayer);
+        L.marker(allPts[allPts.length - 1]).bindPopup('Destination').addTo(overlayLayer);
+        map.fitBounds(allPts, { padding: [45, 45] });
+      }
+      document.querySelectorAll('.route-card').forEach((el) => el.classList.remove('selected'));
+      const activeEl = document.getElementById(`card-${opt.id}`);
+      if (activeEl) activeEl.classList.add('selected');
+    }
+
+    async function planRoutes() {
+      if (!selectedFrom || !selectedTo) {
+        return;
+      }
+      const container = document.getElementById('routeResults');
+
+      // Real street-snapped turn-by-turn routing (like Google Maps!) for Drive / Walk / Cycle
+      if (travelMode !== 'transit') {
+        container.innerHTML = `<div class="card">Finding real ${travelMode} road route...</div>`;
+        try {
+          const d = await api(`/api/directions?fromLat=${selectedFrom.lat}&fromLng=${selectedFrom.lng}&toLat=${selectedTo.lat}&toLng=${selectedTo.lng}&profile=${travelMode}`);
+          overlayLayer.clearLayers();
+          const pts = d.polyline.map((p) => [p.lat, p.lng]);
+          const lineColor = travelMode === 'foot' ? '#2e7d32' : travelMode === 'cycling' ? '#00897b' : '#1a73e8';
+          L.polyline(pts, {
+            color: lineColor,
+            weight: 6,
+            opacity: 0.9,
+            dashArray: travelMode === 'foot' ? '6, 8' : null,
+          }).addTo(overlayLayer);
+          if (pts.length >= 2) {
+            L.marker(pts[0]).bindPopup(`Start: ${nameOf(selectedFrom.name)}`).addTo(overlayLayer);
+            L.marker(pts[pts.length - 1]).bindPopup(`Destination: ${nameOf(selectedTo.name)}`).addTo(overlayLayer);
+            map.fitBounds(pts, { padding: [50, 50] });
+          }
+          const modeLabel = travelMode === 'foot' ? 'Walking' : travelMode === 'cycling' ? 'Cycling' : 'Driving';
+          const estCost = travelMode === 'driving' ? ` • Est. fuel ₹${Math.round(d.distanceKm * 12)}` : ' • ₹0 (Eco)';
+          const timeText = d.durationMinutes >= 120 ? `${(d.durationMinutes / 60).toFixed(1)} hr` : `${d.durationMinutes} min`;
+          container.innerHTML = `
+            <div class="card selected">
+              <div class="between">
+                <b style="color:${lineColor};">${modeLabel} ${d.isRoadRouted ? '(Road Route)' : '(Direct Estimate)'}</b>
+                <b style="color:var(--primary);font-size:18px;">${timeText}</b>
+              </div>
+              <div style="margin-top:6px;font-weight:600;">${d.distanceKm} km${estCost}</div>
+              <div class="row" style="margin-top:8px;">
+                <button class="btn sm" onclick="openGoogleMaps()">↗ Navigate in Google Maps</button>
+              </div>
+              <div class="step-list">
+                <b>Turn-by-turn directions (${d.steps.length} steps)</b>
+                ${d.steps.map((st) => `
+                  <div class="step-row">
+                    <span>${st.instruction}</span>
+                    <small>${st.distanceMeters >= 1000 ? (st.distanceMeters / 1000).toFixed(1) + ' km' : st.distanceMeters + ' m'}</small>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        } catch (e) {
+          container.innerHTML = `<div class="card" style="color:var(--danger);">${e.message}</div>`;
+        }
+        return;
+      }
+
+      // Public Transit mode (local Bengaluru graph or worldwide estimate)
+      const vehicleType = document.getElementById('vehicleSelect').value;
+      try {
+        const payload = {
+          fromStopId: selectedFrom.source === 'world' ? null : selectedFrom.id,
+          fromLat: selectedFrom.lat,
+          fromLng: selectedFrom.lng,
+          fromName: nameOf(selectedFrom.name),
+          toStopId: selectedTo.source === 'world' ? null : selectedTo.id,
+          toLat: selectedTo.lat,
+          toLng: selectedTo.lng,
+          toName: nameOf(selectedTo.name),
+          sort: sortBy,
+          vehicleType,
+        };
+        const res = await api('/api/journey/plan', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        lastOptions = res.options;
+        const container = document.getElementById('routeResults');
+        const globalBanner = res.isGlobalEstimate
+          ? `<div class="card" style="background:#e0f2f1;border-color:#00897b;margin-bottom:10px;font-size:13px;"><b>🌍 Worldwide Route Estimate:</b> Showing estimated options between <b>${nameOf(res.fromStop.name)}</b> and <b>${nameOf(res.toStop.name)}</b>.</div>`
+          : '';
+        container.innerHTML = globalBanner + lastOptions.map((o, idx) => `
+          <div class="card route-card ${idx === 0 ? 'selected' : ''}" id="card-${o.id}" style="margin-bottom:10px;cursor:pointer;" onclick='selectOpt("${o.id}")'>
+            <div class="between">
+              <span style="font-weight:700;color:var(--primary);text-transform:uppercase;font-size:12.5px;">${o.category} ${o.recommended ? '⭐ Best' : ''}</span>
+              <b style="color:var(--primary);">${o.durationMinutes >= 120 ? (o.durationMinutes / 60).toFixed(1) + ' hr' : o.durationMinutes + ' min'}</b>
+            </div>
+            <div class="row" style="margin:8px 0;">
+              ${o.legs.map((l) => `<span class="leg-badge" style="background:${l.mode === 'walk' ? '#2e7d32' : l.colorHex}">${l.mode === 'metro' ? '🚇' : l.mode === 'walk' ? '🚶' : '🚌'} ${l.routeCode}</span>`).join(' → ')}
+            </div>
+            <div class="row" style="font-weight:600;gap:14px;">
+              <span>₹${o.fareInr}</span>
+              <span>${o.distanceKm} km</span>
+              <span>${o.transfers === 0 ? 'Direct' : o.transfers + ' transfer(s)'}</span>
+            </div>
+            <div class="savings-pill">
+              💰 Saved ₹${o.savings.moneySavedInr} &nbsp;•&nbsp; 🌱 ${o.savings.co2SavedKg} kg CO₂ vs ${o.savings.vehicleLabel} (₹${o.savings.privateVehicleCostInr})
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <button class="btn sm outline" onclick='event.stopPropagation(); saveFav("${o.id}")'>🔖 Save</button>
+              <button class="btn sm green" onclick='event.stopPropagation(); logTrip("${o.id}")'>✓ Took Trip</button>
+            </div>
+          </div>
+        `).join('');
+        if (lastOptions.length) showJourneyOnMap(lastOptions[0]);
+      } catch (e) {
+        document.getElementById('routeResults').innerHTML = `<div class="card" style="color:var(--danger);">${e.message}</div>`;
+      }
+    }
+
+    window.selectOpt = (id) => {
+      const o = lastOptions.find((x) => x.id === id);
+      if (o) showJourneyOnMap(o);
+    };
+
+    function setSort(s) {
+      sortBy = s;
+      document.querySelectorAll('[data-sort]').forEach((b) => b.classList.toggle('active', b.dataset.sort === s));
+      planRoutes();
+    }
+
+    function swapStops() {
+      const tmp = selectedFrom;
+      selectedFrom = selectedTo;
+      selectedTo = tmp;
+      if (selectedFrom) document.getElementById('fromInput').value = nameOf(selectedFrom.name);
+      if (selectedTo) document.getElementById('toInput').value = nameOf(selectedTo.name);
+      planRoutes();
+    }
+
+    function continueWithoutGps() {
+      document.getElementById('locationStartupCover').classList.add('hidden');
+      document.getElementById('sampleBadge').textContent = 'Location off · Bengaluru sample routes';
+    }
+
+    function locateGps(announce = true) {
+      if (!navigator.geolocation) {
+        document.getElementById('locationStartupMessage').textContent = 'Location is not available in this browser.';
+        if (announce) toast('Location is not available in this browser.');
+        return Promise.resolve(false);
+      }
+      return new Promise((resolve) => navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          userLat = pos.coords.latitude;
+          userLng = pos.coords.longitude;
+          hasGpsLocation = true;
+          updateLiveHeading(pos.coords.heading);
+          userMarker.setLatLng([userLat, userLng]);
+          userMarker.addTo(map);
+          map.setView([userLat, userLng], 15);
+          startLocationWatch();
+          document.getElementById('locationStartupCover').classList.add('hidden');
+          document.getElementById('sampleBadge').textContent = 'Live location · sample transit routes';
+          try {
+            facilities = (await api(`/api/facilities/nearby?lat=${userLat}&lng=${userLng}&type=${nearbyType}`)).facilities;
+            lastNearbyRefresh = { lat: userLat, lng: userLng };
+          } catch (_) {}
+          updateNearbyTransitMapCard();
+          if (announce) toast('Live location updated. Nearby stops and bus routes are shown on the map.');
+          if (currentTab === 'nearby') renderNearby();
+          resolve(true);
+        },
+        () => {
+          document.getElementById('locationStartupMessage').textContent = 'Location permission was denied or is unavailable. Allow it in browser settings, then try again.';
+          if (announce) toast('Location permission denied or unavailable.');
+          resolve(false);
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 },
+      ));
+    }
+
+    function updateLiveHeading(value) {
+      if (Number.isFinite(value) && value >= 0) userHeading = value % 360;
+      const compass = document.getElementById('liveCompass');
+      compass.classList.remove('hidden');
+      if (userHeading === null) {
+        document.getElementById('compassArrow').style.transform = 'rotate(0deg)';
+        document.getElementById('compassBearing').textContent = 'GPS';
+      } else {
+        const points = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+        const point = points[Math.round(userHeading / 45) % points.length];
+        document.getElementById('compassArrow').style.transform = `rotate(${userHeading}deg)`;
+        document.getElementById('compassBearing').textContent = `${point} ${Math.round(userHeading)}°`;
+      }
+    }
+
+    function startLocationWatch() {
+      if (!navigator.geolocation) return;
+      if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
+      gpsWatchId = navigator.geolocation.watchPosition((pos) => {
+        userLat = pos.coords.latitude;
+        userLng = pos.coords.longitude;
+        hasGpsLocation = true;
+        updateLiveHeading(pos.coords.heading);
+        userMarker.setLatLng([userLat, userLng]);
+        if (isNavigating) map.panTo([userLat, userLng], { animate: true, duration: 0.4 });
+        updateNearbyTransitMapCard();
+        if (!lastNearbyRefresh || haversineKm(lastNearbyRefresh.lat, lastNearbyRefresh.lng, userLat, userLng) >= 0.3) {
+          refreshLiveNearbyData();
+        }
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 });
+    }
+
+    async function refreshLiveNearbyData() {
+      if (locationRefreshBusy) return;
+      locationRefreshBusy = true;
+      lastNearbyRefresh = { lat: userLat, lng: userLng };
+      try {
+        facilities = (await api(`/api/facilities/nearby?lat=${userLat}&lng=${userLng}&type=${nearbyType}`)).facilities;
+        if (currentTab === 'nearby') renderNearby();
+      } catch (_) {
+        // Keep the last visible nearby results if the network drops.
+      } finally {
+        locationRefreshBusy = false;
+      }
+    }
+
+    function updateNavigationControl() {
+      const visible = Boolean(activeMapRoute || activeJourney);
+      document.getElementById('navigationControl').classList.toggle('hidden', !visible);
+      const button = document.getElementById('navigationToggle');
+      button.textContent = isNavigating ? '■ Stop navigation' : '▶ Start navigation';
+      button.classList.toggle('teal', isNavigating);
+    }
+
+    async function toggleLiveNavigation() {
+      if (!isNavigating && !hasGpsLocation && !await locateGps()) return;
+      isNavigating = !isNavigating;
+      updateNavigationControl();
+      if (isNavigating) map.setView([userLat, userLng], 16);
+      toast(isNavigating ? 'Live location tracking started for this route.' : 'Navigation tracking stopped.');
+    }
+
+    async function useGpsStart() {
+      if (!await locateGps()) return;
+      selectedFrom = {
+        id: 'gps_current',
+        code: 'GPS',
+        name: { en: 'My GPS Location', hi: 'मेरी GPS लोकेशन', kn: 'ನನ್ನ GPS ಸ್ಥಳ' },
+        lat: userLat,
+        lng: userLng,
+        source: 'world',
+      };
+      document.getElementById('fromInput').value = nameOf(selectedFrom.name);
+      toast('Using current GPS location as start');
+      planRoutes();
+    }
+
+    function voiceSelect(which) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return toast('Voice search requires Chrome/Edge.');
+      const rec = new SR();
+      rec.lang = lang === 'hi' ? 'hi-IN' : lang === 'kn' ? 'kn-IN' : 'en-IN';
+      toast('Listening... speak any place in the world');
+      rec.onresult = async (ev) => {
+        const words = ev.results[0][0].transcript;
+        document.getElementById(`${which}Input`).value = words;
+        onLocInput(which, words);
+      };
+      rec.start();
+    }
+
+    function setTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+      document.getElementById('planPanel').classList.toggle('hidden', tab !== 'plan');
+      document.getElementById('mapWrap').classList.toggle('hidden', tab !== 'plan');
+      document.getElementById('linesPanel').classList.toggle('hidden', tab !== 'lines');
+      document.getElementById('nearbyPanel').classList.toggle('hidden', tab !== 'nearby');
+      document.getElementById('alertsPanel').classList.toggle('hidden', tab !== 'alerts');
+      document.getElementById('adminPanel').classList.toggle('hidden', tab !== 'admin');
+      if (tab === 'plan') setTimeout(() => map.invalidateSize(), 100);
+      if (tab === 'lines') renderLines();
+      if (tab === 'nearby') renderNearby();
+      if (tab === 'alerts') renderAlerts();
+      if (tab === 'admin') renderAdmin();
+    }
+
+    function renderLines() {
+      document.getElementById('linesPanel').innerHTML = `
+        <h2 style="margin-top:0;">Bus & Metro Lines, Schedules & Fares</h2>
+        <div style="display:grid;gap:12px;">
+          ${routes.map((r) => `
+            <div class="card">
+              <div class="between">
+                <div class="row">
+                  <span class="leg-badge" style="background:${r.colorHex}">${r.mode === 'metro' ? '🚇' : '🚌'} ${r.code}</span>
+                  <b>${nameOf(r.name)}</b>
+                </div>
+                <button class="btn sm outline" onclick='showLineOnMap("${r.id}")'>View on Map</button>
+              </div>
+              <p style="font-size:13px;color:var(--muted);margin:6px 0;">${r.operator} • ${r.description}</p>
+              <div style="background:var(--bg);padding:10px;border-radius:10px;font-size:13.5px;">
+                <b>Schedule:</b> ${r.schedule.firstDeparture}–${r.schedule.lastDeparture} (every ${r.schedule.frequencyMinutes} min, peak ${r.schedule.peakFrequencyMinutes} min)<br/>
+                <b>Fare Rule:</b> Base ₹${r.fare.baseFare} • ₹${r.fare.perKmRate}/km • Max ₹${r.fare.maxFare}<br/>
+                <b>Stops (${r.stops.length}):</b> ${r.stops.map((e) => nameOf(e.stop.name)).join(' → ')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    window.showLineOnMap = (id) => {
+      const r = routes.find((x) => x.id === id);
+      if (!r) return;
+      activeMapRoute = r;
+      activeJourney = null;
+      isNavigating = false;
+      updateNavigationControl();
+      setTab('plan');
+      overlayLayer.clearLayers();
+      const pts = r.stops.map((e) => [e.stop.lat, e.stop.lng]);
+      L.polyline(pts, { color: r.colorHex, weight: 6 }).addTo(overlayLayer);
+      map.fitBounds(pts, { padding: [45, 45] });
+      toast(`Showing ${r.code} on map`);
+    };
+
+    async function renderNearby() {
+      facilities = (await api(`/api/facilities/nearby?lat=${userLat}&lng=${userLng}&type=${nearbyType}`)).facilities;
+      const filters = [
+        ['all', 'All'], ['bus_stop', 'Bus Stop'], ['metro_station', 'Metro'],
+        ['auto_stand', 'Auto Stand'], ['taxi_stand', 'Taxi Stand'], ['parking', 'Parking'],
+      ];
+      document.getElementById('nearbyPanel').innerHTML = `
+        <h2 style="margin-top:0;">Nearby Transport Facilities</h2>
+        <div class="tabs">
+          ${filters.map(([k, lbl]) => `<button class="chip ${nearbyType === k ? 'active' : ''}" onclick='setNearby("${k}")'>${lbl}</button>`).join('')}
+        </div>
+        <div style="display:grid;gap:10px;">
+          ${facilities.map((f) => `
+            <div class="card between">
+              <div>
+                <b>${nameOf(f.name)}</b>
+                <div style="font-size:13px;color:var(--muted);">${f.type.replace('_',' ').toUpperCase()} • ${f.address}</div>
+                <div style="font-size:12.5px;margin-top:4px;">Hours: ${f.openHours} • ${f.capacity}</div>
+              </div>
+              <div style="text-align:right;min-width:140px;">
+                <b style="color:var(--primary);">${f.distanceKm} km</b>
+                <div style="font-size:12px;color:var(--muted);">${f.walkingMinutes} min walk • ${f.direction}</div>
+                <div class="row" style="justify-content:flex-end;margin-top:6px;">
+                  <button class="btn sm" onclick='dirTo(${f.lat}, ${f.lng}, "${f.name.en.replace(/"/g, '')}")'>Directions</button>
+                  <a class="btn sm outline" style="text-decoration:none;" target="_blank" href="https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=${userLat}%2C${userLng}%3B${f.lat}%2C${f.lng}">OSM ↗</a>
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+    window.setNearby = (k) => { nearbyType = k; renderNearby(); };
+    window.dirTo = (lat, lng, label) => {
+      setTab('plan');
+      overlayLayer.clearLayers();
+      L.polyline([[userLat, userLng], [lat, lng]], { color: '#00897b', weight: 5, dashArray: '6,8' }).addTo(overlayLayer);
+      L.marker([lat, lng]).bindPopup(label).addTo(overlayLayer).openPopup();
+      map.fitBounds([[userLat, userLng], [lat, lng]], { padding: [60, 60] });
+    };
+
+    function renderAlerts() {
+      document.getElementById('alertsPanel').innerHTML = `
+        <div class="eco-banner">
+          <div class="between">
+            <h3 style="margin:0;">🌱 Your Savings Impact</h3>
+            ${!user ? '<button class="hbtn" onclick="openAuthModal()">Log In</button>' : ''}
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi"><b>₹${user ? user.totalMoneySavedInr : 0}</b>Money Saved</div>
+            <div class="kpi"><b>${user ? user.totalCo2SavedKg : 0} kg</b>CO₂ Saved</div>
+            <div class="kpi"><b>${user ? user.totalTripsLogged : 0}</b>Trips Logged</div>
+          </div>
+        </div>
+        <h3>Favorite Routes</h3>
+        ${!user ? '<div class="card">Log in with <b>user@transit.demo / user123</b> to view and save favorites.</div>' :
+          user.favorites.length === 0 ? '<div class="card">No favorites saved yet.</div>' :
+          user.favorites.map((f) => `
+            <div class="card between" style="margin-bottom:8px;">
+              <div><b>${f.label}</b><div style="font-size:13px;color:var(--muted);">${f.fromName} → ${f.toName} • ${f.estimatedMinutes} min • ₹${f.estimatedFare}</div></div>
+              <div class="row">
+                <button class="btn sm" onclick='launchFav("${f.fromStopId}","${f.toStopId}")'>Plan</button>
+                <button class="btn sm danger" onclick='delFav("${f.id}")'>Delete</button>
+              </div>
+            </div>
+          `).join('')
+        }
+        <h3 style="margin-top:18px;">Active Delay Alerts</h3>
+        ${alerts.map((a) => `
+          <div class="card" style="margin-bottom:8px;border-left:5px solid ${a.severity === 'critical' ? '#c62828' : a.severity === 'warning' ? '#ef6c00' : '#1565c0'}">
+            <b>${nameOf(a.title)}</b> ${a.delayMinutes > 0 ? `<span style="color:var(--warn);font-size:13px;">(+${a.delayMinutes} min)</span>` : ''}
+            <div style="font-size:13.5px;margin-top:4px;">${nameOf(a.message)}</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:4px;">${a.routeCode} • ${a.mode.toUpperCase()}</div>
+          </div>
+        `).join('')}
+      `;
+    }
+    window.launchFav = (from, to) => {
+      const sf = stops.find((s) => s.id === from);
+      const st = stops.find((s) => s.id === to);
+      if (sf) { selectedFrom = { ...sf, source: 'transit' }; document.getElementById('fromInput').value = nameOf(sf.name); }
+      if (st) { selectedTo = { ...st, source: 'transit' }; document.getElementById('toInput').value = nameOf(st.name); }
+      setTab('plan');
+      planRoutes();
+    };
+    window.delFav = async (id) => {
+      const res = await api(`/api/favorites/${id}`, { method: 'DELETE' });
+      user = res.user;
+      renderAlerts();
+      toast('Favorite removed');
+    };
+
+    window.saveFav = async (optId) => {
+      if (!user) return openAuthModal();
+      if (!selectedFrom || !selectedTo) return;
+      const o = lastOptions.find((x) => x.id === optId);
+      const res = await api('/api/favorites', {
+        method: 'POST',
+        body: JSON.stringify({
+          label: `${nameOf(selectedFrom.name)} → ${nameOf(selectedTo.name)}`,
+          fromStopId: selectedFrom.id, toStopId: selectedTo.id,
+          fromName: nameOf(selectedFrom.name), toName: nameOf(selectedTo.name),
+          estimatedFare: o.fareInr, estimatedMinutes: o.durationMinutes,
+        }),
+      });
+      user = res.user;
+      toast('Saved to favorites!');
+    };
+
+    window.logTrip = async (optId) => {
+      if (!user) return openAuthModal();
+      const o = lastOptions.find((x) => x.id === optId);
+      const res = await api('/api/favorites/log-trip', {
+        method: 'POST',
+        body: JSON.stringify({ moneySavedInr: o.savings.moneySavedInr, co2SavedKg: o.savings.co2SavedKg }),
+      });
+      user = res.user;
+      toast(`Trip logged! Saved ₹${o.savings.moneySavedInr} & ${o.savings.co2SavedKg} kg CO₂`);
+    };
+
+    function renderAdmin() {
+      if (!user || user.role !== 'admin') {
+        document.getElementById('adminPanel').innerHTML = `
+          <div class="card" style="max-width:480px;margin:40px auto;text-align:center;padding:28px;">
+            <div style="font-size:42px;">🛠️</div>
+            <h2>Admin Panel (Web Only)</h2>
+            <p>Log in with <b>admin@transit.demo / admin123</b> to add stops, update fares/schedules, and publish delay alerts.</p>
+            <button class="btn" onclick="openAuthModal()">Log In as Admin</button>
+          </div>
+        `;
+        return;
+      }
+      document.getElementById('adminPanel').innerHTML = `
+        <h2 style="margin-top:0;">Admin Panel — Manage Transit Data (Live Preview)</h2>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+          <div class="card">
+            <h3 style="margin-top:0;">Publish Delay Alert</h3>
+            <label>Title</label><input id="admAlertTitle" placeholder="e.g. Heavy rain delay" />
+            <label style="margin-top:8px;">Message</label><input id="admAlertMsg" placeholder="Expect 10 min delay on 500D" />
+            <div class="row" style="margin-top:8px;">
+              <input id="admAlertCode" placeholder="Route Code (e.g. B-500D)" style="flex:1;" />
+              <input id="admAlertMin" type="number" value="10" style="width:90px;" />
+            </div>
+            <button class="btn teal" style="margin-top:10px;" onclick="admAddAlert()">Publish Alert</button>
+          </div>
+          <div class="card">
+            <h3 style="margin-top:0;">Add New Stop</h3>
+            <div class="row">
+              <input id="admStopCode" placeholder="Code (e.g. HAL)" style="width:110px;" />
+              <input id="admStopName" placeholder="Stop Name" style="flex:1;" />
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <input id="admStopLat" value="12.9592" placeholder="Lat" style="flex:1;" />
+              <input id="admStopLng" value="77.6682" placeholder="Lng" style="flex:1;" />
+            </div>
+            <button class="btn" style="margin-top:10px;" onclick="admAddStop()">Add Stop</button>
+          </div>
+        </div>
+        <div class="card" style="margin-top:14px;">
+          <h3 style="margin-top:0;">Update Route Fares & Frequencies</h3>
+          ${routes.map((r) => `
+            <div class="between" style="padding:8px 0;border-bottom:1px solid var(--border);">
+              <div><b>${r.code}</b> — ${r.name.en}</div>
+              <div class="row">
+                <label style="margin:0;">Base ₹</label><input id="fare-${r.id}" type="number" value="${r.fare.baseFare}" style="width:70px;" />
+                <label style="margin:0;">Freq (m)</label><input id="freq-${r.id}" type="number" value="${r.schedule.frequencyMinutes}" style="width:70px;" />
+                <button class="btn sm" onclick='admUpdateRoute("${r.id}")'>Update</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+    window.admAddAlert = async () => {
+      const title = document.getElementById('admAlertTitle').value.trim();
+      const message = document.getElementById('admAlertMsg').value.trim();
+      if (!title) return toast('Enter alert title');
+      const res = await api('/api/admin/alerts', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: { en: title }, message: { en: message },
+          routeCode: document.getElementById('admAlertCode').value,
+          delayMinutes: Number(document.getElementById('admAlertMin').value),
+        }),
+      });
+      alerts.unshift(res.alert);
+      toast('Delay alert published!');
+    };
+    window.admAddStop = async () => {
+      const code = document.getElementById('admStopCode').value.trim();
+      const name = document.getElementById('admStopName').value.trim();
+      if (!code || !name) return toast('Enter code and name');
+      const res = await api('/api/admin/stops', {
+        method: 'POST',
+        body: JSON.stringify({
+          code, name: { en: name },
+          lat: Number(document.getElementById('admStopLat').value),
+          lng: Number(document.getElementById('admStopLng').value),
+        }),
+      });
+      stops.push(res.stop);
+      populateStopSelects();
+      drawNetwork();
+      toast('Stop added to map & planner!');
+    };
+    window.admUpdateRoute = async (id) => {
+      const baseFare = Number(document.getElementById(`fare-${id}`).value);
+      const frequencyMinutes = Number(document.getElementById(`freq-${id}`).value);
+      const res = await api(`/api/admin/routes/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ fare: { baseFare }, schedule: { frequencyMinutes } }),
+      });
+      const idx = routes.findIndex((r) => r.id === id);
+      routes[idx] = res.route;
+      toast(`Updated ${res.route.code} fare & frequency!`);
+    };
+
+    function setLang(code, btn) {
+      lang = code;
+      document.querySelectorAll('.lang-row .chip').forEach((c) => c.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      document.getElementById('appName').textContent = I18N[lang].appName;
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const k = el.dataset.i18n;
+        if (I18N[lang][k]) el.textContent = I18N[lang][k];
+      });
+      populateStopSelects();
+      drawNetwork();
+      if (currentTab === 'lines') renderLines();
+      if (currentTab === 'nearby') renderNearby();
+      if (currentTab === 'alerts') renderAlerts();
+    }
+
+    function toggleLargeText() {
+      document.body.classList.toggle('large-text');
+      document.getElementById('largeTextBtn').classList.toggle('active');
+    }
+
+    function openAuthModal() { document.getElementById('authModal').classList.remove('hidden'); }
+    function closeAuthModal() { document.getElementById('authModal').classList.add('hidden'); }
+    function fillDemo(role) {
+      document.getElementById('loginEmail').value = role === 'admin' ? 'admin@transit.demo' : 'user@transit.demo';
+      document.getElementById('loginPassword').value = role === 'admin' ? 'admin123' : 'user123';
+    }
+    async function doLogin() {
+      try {
+        const res = await api('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: document.getElementById('loginEmail').value,
+            password: document.getElementById('loginPassword').value,
+          }),
+        });
+        token = res.token; user = res.user;
+        localStorage.setItem('nt_token', token);
+        closeAuthModal();
+        updateAuthBtn();
+        toast(`Logged in as ${user.name}`);
+        if (currentTab === 'alerts') renderAlerts();
+        if (currentTab === 'admin') renderAdmin();
+      } catch (e) {
+        document.getElementById('authErr').textContent = e.message;
+      }
+    }
+    function updateAuthBtn() {
+      const btn = document.getElementById('authBtn');
+      if (user) {
+        btn.textContent = `${user.name} (Out)`;
+        btn.onclick = () => {
+          token = ''; user = null;
+          localStorage.removeItem('nt_token');
+          updateAuthBtn();
+          toast('Logged out');
+          if (currentTab === 'alerts') renderAlerts();
+          if (currentTab === 'admin') renderAdmin();
+        };
+      } else {
+        btn.textContent = 'Log In';
+        btn.onclick = openAuthModal;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

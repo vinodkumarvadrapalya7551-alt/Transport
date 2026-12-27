@@ -24,6 +24,7 @@ else:
     from seed_data import DATA
 
 ROOT = Path(__file__).resolve().parents[1]
+WEB_ENTRY = Path(__file__).resolve().with_name("index.html")
 CITY_NAME = DATA["CITY_NAME"]
 CITY_CENTER = DATA["CITY_CENTER"]
 app = Flask(__name__)
@@ -263,6 +264,8 @@ def add_headers(response):
 @app.route("/", methods=["GET"])
 @app.route("/index.html", methods=["GET"])
 def index():
+    if WEB_ENTRY.is_file():
+        return send_file(WEB_ENTRY)
     return send_file(ROOT / "preview" / "index.html")
 
 
